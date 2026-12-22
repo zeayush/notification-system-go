@@ -22,13 +22,16 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
 	"github.com/zeayush/notification-system-go/internal/config"
+	"github.com/zeayush/notification-system-go/internal/dispatch"
 	"github.com/zeayush/notification-system-go/internal/httpapi"
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
 	"github.com/zeayush/notification-system-go/internal/platform/ids"
 	"github.com/zeayush/notification-system-go/internal/platform/logging"
 	"github.com/zeayush/notification-system-go/internal/platform/pg"
 	"github.com/zeayush/notification-system-go/internal/platform/redisx"
+	"github.com/zeayush/notification-system-go/internal/queue"
 	"github.com/zeayush/notification-system-go/internal/store/postgres"
+	"github.com/zeayush/notification-system-go/internal/template"
 )
 
 // version is set at build time with -ldflags "-X main.version=…".
@@ -78,11 +81,33 @@ func run() int {
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 
 	st := postgres.New(pool, ids.V7{})
+	renderer := template.NewRenderer(st)
+
+	// *postgres.Store.WithTx takes func(*postgres.Tx) error; dispatch wants
+	// func(dispatch.Tx) error. Go has no variance, so bridge it here and keep
+	// dispatch free of any store import.
+	runTx := dispatch.TxRunner(func(ctx context.Context, fn func(dispatch.Tx) error) error {
+		return st.WithTx(ctx, func(tx *postgres.Tx) error { return fn(tx) })
+	})
+	// The API only writes to streams (XADD creates them); the workers create
+	// the consumer groups.
+	sender := dispatch.New(runTx, st, queue.New(rdb, log), template.NewCatalog(st, clock.Real{}),
+		clock.Real{}, ids.V7{}, log, dispatch.NewMetrics(reg), dispatch.Config{
+			Horizon:     cfg.Sweep.Horizon,
+			MaxAttempts: cfg.Retry.MaxAttempts,
+			MaxSendAt:   dispatch.DefaultMaxSendAt,
+			PhoneRegion: cfg.PhoneDefaultRegion,
+			Encode:      httpapi.EncodeAccepted,
+		})
+
 	srv := httpapi.New(cfg.HTTPAddr, httpapi.Deps{
 		Log:            log,
 		Registry:       reg,
 		Auth:           st,
 		Users:          st,
+		Templates:      template.NewAdmin(st, renderer),
+		Dispatch:       sender,
+		Notifications:  st,
 		PingPostgres:   st.Ping,
 		PingRedis:      func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
 		RequestTimeout: cfg.RequestTimeout,

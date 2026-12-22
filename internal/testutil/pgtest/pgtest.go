@@ -13,7 +13,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"flag"
 	"fmt"
 	"net/url"
 	"os"
@@ -27,6 +26,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/zeayush/notification-system-go/internal/testutil"
 	"github.com/zeayush/notification-system-go/migrations"
 )
 
@@ -43,17 +43,18 @@ var (
 	createMu sync.Mutex
 )
 
-// Main starts the container, migrates the template database, runs the tests and
-// removes the container. Call it from TestMain. Under -short it starts nothing:
-// integration tests skip themselves through Integration.
-func Main(m *testing.M) {
-	os.Exit(run(m))
-}
+// Main starts Postgres, runs the tests and removes the container. Call it from
+// TestMain; a package that also needs Redis uses testutil.Main(m, pgtest.Start,
+// redistest.Start) instead. Under -short it starts nothing: integration tests
+// skip themselves through Integration.
+func Main(m *testing.M) { testutil.Main(m, Start) }
 
-func run(m *testing.M) int {
-	flag.Parse()
+// Start starts the container and migrates the template database, and returns
+// the function that removes it. Under -short it starts nothing. Flags must be
+// parsed first (testutil.Main does it).
+func Start() (stop func(), err error) {
 	if testing.Short() {
-		return m.Run()
+		return func() {}, nil
 	}
 	ctx := context.Background()
 
@@ -64,35 +65,35 @@ func run(m *testing.M) int {
 		tcpostgres.BasicWaitStrategies(),
 	)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pgtest: start postgres: %v\n", err)
-		return 1
+		return nil, fmt.Errorf("pgtest: start postgres: %w", err)
 	}
-	defer func() {
+	terminate := func() {
 		if err := testcontainers.TerminateContainer(c); err != nil {
 			fmt.Fprintf(os.Stderr, "pgtest: terminate postgres: %v\n", err)
 		}
-	}()
+	}
+	fail := func(err error) (func(), error) {
+		terminate()
+		return nil, fmt.Errorf("pgtest: %w", err)
+	}
 
 	raw, err := c.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "pgtest: connection string: %v\n", err)
-		return 1
+		return fail(fmt.Errorf("connection string: %w", err))
 	}
 	if baseURL, err = url.Parse(raw); err != nil {
-		fmt.Fprintf(os.Stderr, "pgtest: parse connection string: %v\n", err)
-		return 1
+		return fail(fmt.Errorf("parse connection string: %w", err))
 	}
 	if err := migrateTemplate(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "pgtest: %v\n", err)
-		return 1
+		return fail(err)
 	}
 	if admin, err = pgxpool.New(ctx, dbURL("postgres")); err != nil {
-		fmt.Fprintf(os.Stderr, "pgtest: connect admin: %v\n", err)
-		return 1
+		return fail(fmt.Errorf("connect admin: %w", err))
 	}
-	defer admin.Close()
-
-	return m.Run()
+	return func() {
+		admin.Close()
+		terminate()
+	}, nil
 }
 
 // migrateTemplate applies the migrations to the template database, then closes

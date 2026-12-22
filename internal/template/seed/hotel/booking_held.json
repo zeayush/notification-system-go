@@ -1,0 +1,40 @@
+{
+  "key": "booking_held",
+  "category": "transactional",
+  "default_channels": ["email", "sms"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "amount_paise": 845000,
+    "pay_link": "https://hotel.example/pay/R-8F3K2Q",
+    "hold_expires_at": "2027-01-10T18:30:00Z",
+    "hotel_name": "Seaview Residency"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "Complete your booking {{.reservation_id}}",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nWe're holding your room{{with .hotel_name}} at {{.}}{{end}} from {{date `Mon, 2 Jan 2006` .check_in}} to {{date `Mon, 2 Jan 2006` .check_out}}.\n\nPay {{money .amount_paise}} by {{date `2 Jan, 3:04 PM` .hold_expires_at .user.timezone}} to confirm it:\n{{.pay_link}}\n\nAfter that the hold ends and the room is released.\n\nReservation {{.reservation_id}}",
+      "body_html_file": "booking_held.email.html",
+      "link": "{{.pay_link}}",
+      "required_vars": ["amount_paise", "check_in", "check_out", "hold_expires_at", "pay_link", "reservation_id"],
+      "optional_vars": ["hotel_name"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Your room is on hold",
+      "body_text": "Pay by {{date `2 Jan, 3:04 PM` .hold_expires_at .user.timezone}} to confirm booking {{.reservation_id}}.",
+      "link": "{{.pay_link}}",
+      "required_vars": ["hold_expires_at", "pay_link", "reservation_id"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Booking {{.reservation_id}} is on hold. Pay {{money .amount_paise `Rs. `}} by {{date `2 Jan 3:04 PM` .hold_expires_at .user.timezone}} to confirm: {{.pay_link}}",
+      "required_vars": ["amount_paise", "hold_expires_at", "pay_link", "reservation_id"]
+    }
+  ]
+}

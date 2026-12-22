@@ -1,0 +1,6 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>The hold on your room for <strong>{{date "Mon, 2 Jan 2006" .check_in}}</strong> to
+  <strong>{{date "Mon, 2 Jan 2006" .check_out}}</strong> expired before payment arrived, so the room has been released.
+  You have not been charged.</p>
+<p>If you'd still like to stay, you're welcome to book again.</p>
+<p style="color:#888888;font-size:13px;">Reservation {{.reservation_id}}</p>

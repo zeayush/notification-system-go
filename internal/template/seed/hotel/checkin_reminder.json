@@ -1,0 +1,37 @@
+{
+  "key": "checkin_reminder",
+  "category": "reminders",
+  "default_channels": ["sms", "push"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "checkin_time": "2:00 PM",
+    "hotel_name": "Seaview Residency"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "See you on {{date `Mon, 2 Jan` .check_in}}",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nA reminder that your check-in{{with .hotel_name}} at {{.}}{{end}} is on {{date `Monday, 2 January` .check_in}}{{with .checkin_time}}, from {{.}}{{end}}.\n\nPlease bring a photo ID. We look forward to welcoming you.\n\nReservation {{.reservation_id}}",
+      "body_html_file": "checkin_reminder.email.html",
+      "required_vars": ["check_in", "reservation_id"],
+      "optional_vars": ["checkin_time", "hotel_name"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Your stay starts soon",
+      "body_text": "Check-in for booking {{.reservation_id}} is on {{date `Mon, 2 Jan` .check_in}}{{with .checkin_time}} from {{.}}{{end}}. Bring a photo ID.",
+      "required_vars": ["check_in", "reservation_id"],
+      "optional_vars": ["checkin_time"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Reminder: check-in for booking {{.reservation_id}} is on {{date `2 Jan` .check_in}}{{with .checkin_time}} from {{.}}{{end}}. Please bring a photo ID.",
+      "required_vars": ["check_in", "reservation_id"],
+      "optional_vars": ["checkin_time"]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "key": "waitlist_joined",
+  "category": "transactional",
+  "default_channels": ["email"],
+  "example": {
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "hotel_name": "Seaview Residency"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "You're on the waitlist",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nYou're on the waitlist{{with .hotel_name}} at {{.}}{{end}} for {{date `Mon, 2 Jan 2006` .check_in}} to {{date `Mon, 2 Jan 2006` .check_out}}.\n\nIf a room opens up we'll send you an offer straight away. Offers are held for a short time only, so keep an eye on your notifications.",
+      "body_html_file": "waitlist_joined.email.html",
+      "required_vars": ["check_in", "check_out"],
+      "optional_vars": ["hotel_name"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "You're on the waitlist",
+      "body_text": "We'll let you know if a room opens up for {{date `2 Jan` .check_in}} - {{date `2 Jan` .check_out}}.",
+      "required_vars": ["check_in", "check_out"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "You're on the waitlist for {{date `2 Jan` .check_in}} - {{date `2 Jan` .check_out}}. We'll message you if a room opens up.",
+      "required_vars": ["check_in", "check_out"]
+    }
+  ]
+}

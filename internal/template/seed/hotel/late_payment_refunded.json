@@ -1,0 +1,32 @@
+{
+  "key": "late_payment_refunded",
+  "category": "transactional",
+  "default_channels": ["email"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "refund_amount_paise": 845000
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "Your payment for {{.reservation_id}} has been refunded",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nYour payment for booking {{.reservation_id}} arrived after the hold had expired and the room had been released, so we've refunded {{money .refund_amount_paise}} in full. Depending on your bank, it can take 5-7 working days to show up.\n\nWe're sorry for the trouble. If you'd still like to stay, you're welcome to book again.",
+      "body_html_file": "late_payment_refunded.email.html",
+      "required_vars": ["refund_amount_paise", "reservation_id"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Payment refunded",
+      "body_text": "Your payment for booking {{.reservation_id}} arrived after the hold expired, so we've refunded {{money .refund_amount_paise}}.",
+      "required_vars": ["refund_amount_paise", "reservation_id"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Your payment for booking {{.reservation_id}} arrived after the hold expired. We've refunded {{money .refund_amount_paise `Rs. `}} in full.",
+      "required_vars": ["refund_amount_paise", "reservation_id"]
+    }
+  ]
+}

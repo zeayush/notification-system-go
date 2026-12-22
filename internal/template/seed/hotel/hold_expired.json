@@ -1,0 +1,33 @@
+{
+  "key": "hold_expired",
+  "category": "transactional",
+  "default_channels": ["email"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "Your hold on {{.reservation_id}} has expired",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nThe hold on your room for {{date `Mon, 2 Jan 2006` .check_in}} to {{date `Mon, 2 Jan 2006` .check_out}} expired before payment arrived, so the room has been released. You have not been charged.\n\nIf you'd still like to stay, you're welcome to book again.\n\nReservation {{.reservation_id}}",
+      "body_html_file": "hold_expired.email.html",
+      "required_vars": ["check_in", "check_out", "reservation_id"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Your hold has expired",
+      "body_text": "Booking {{.reservation_id}} was released because payment didn't arrive in time. You have not been charged.",
+      "required_vars": ["reservation_id"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Your hold on booking {{.reservation_id}} expired before payment and the room was released. You have not been charged.",
+      "required_vars": ["reservation_id"]
+    }
+  ]
+}

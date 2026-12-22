@@ -1,0 +1,39 @@
+{
+  "key": "booking_confirmed",
+  "category": "transactional",
+  "default_channels": ["email", "sms"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "amount_paise": 845000,
+    "room_type": "Deluxe Double",
+    "hotel_name": "Seaview Residency"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "Booking {{.reservation_id}} confirmed",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nYour booking{{with .hotel_name}} at {{.}}{{end}} is confirmed.\n\nReservation: {{.reservation_id}}\nCheck-in: {{date `Mon, 2 Jan 2006` .check_in}}{{with .check_out}}\nCheck-out: {{date `Mon, 2 Jan 2006` .}}{{end}}{{with .room_type}}\nRoom: {{.}}{{end}}\nPaid: {{money .amount_paise}}\n\nSee you soon.",
+      "body_html_file": "booking_confirmed.email.html",
+      "required_vars": ["amount_paise", "check_in", "reservation_id"],
+      "optional_vars": ["check_out", "hotel_name", "room_type"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Booking confirmed",
+      "body_text": "{{with .hotel_name}}{{.}}: {{end}}check-in on {{date `Mon, 2 Jan` .check_in}}. Reservation {{.reservation_id}}.",
+      "required_vars": ["check_in", "reservation_id"],
+      "optional_vars": ["hotel_name"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Booking {{.reservation_id}}{{with .hotel_name}} at {{.}}{{end}} is confirmed. Check-in {{date `2 Jan 2006` .check_in}}. Paid {{money .amount_paise `Rs. `}}. See you soon!",
+      "required_vars": ["amount_paise", "check_in", "reservation_id"],
+      "optional_vars": ["hotel_name"]
+    }
+  ]
+}

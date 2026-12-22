@@ -14,6 +14,10 @@ import (
 var (
 	errUnauthorized = errors.New("missing or invalid API key")
 	errPanic        = errors.New("handler panic")
+
+	// errUseBroadcastEndpoint: a broadcast's timeline would be a million rows;
+	// its progress lives at /v1/broadcasts/{id}.
+	errUseBroadcastEndpoint = errors.New("this is a broadcast; use GET /v1/broadcasts/{id}")
 )
 
 // errorBody is the one error envelope every endpoint uses.
@@ -49,6 +53,8 @@ func classify(err error) apiError {
 		return apiError{http.StatusUnprocessableEntity, "invalid_recipient", ire.Error()}
 	case errors.Is(err, errUnauthorized):
 		return apiError{http.StatusUnauthorized, "unauthorized", errUnauthorized.Error()}
+	case errors.Is(err, errUseBroadcastEndpoint):
+		return apiError{http.StatusConflict, "use_broadcast_endpoint", errUseBroadcastEndpoint.Error()}
 	case errors.Is(err, domain.ErrForbidden):
 		return apiError{http.StatusForbidden, "forbidden", "the API key lacks the scope for this operation"}
 	case errors.Is(err, domain.ErrTemplateNotFound):

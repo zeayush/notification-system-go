@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/zeayush/notification-system-go/internal/apikey"
 	"github.com/zeayush/notification-system-go/internal/domain"
@@ -58,10 +61,32 @@ func (a *authenticator) require(scope domain.Scope) middleware {
 				a.errs.write(w, r, domain.ErrForbidden)
 				return
 			}
-			// TODO(notifications.go): put c in the context for handlers that act as the client.
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientKey, c)))
 		})
 	}
+}
+
+// clientKey holds the authenticated domain.Client in the request context.
+const clientKey ctxKey = 1
+
+// clientFrom returns the client require admitted. Every route that calls it
+// sits behind require, so a missing client is a wiring bug, reported as a 500
+// by the caller rather than served as someone else.
+func clientFrom(ctx context.Context) (domain.Client, error) {
+	c, ok := ctx.Value(clientKey).(domain.Client)
+	if !ok {
+		return domain.Client{}, errors.New("no authenticated client in the request context")
+	}
+	return c, nil
+}
+
+// tenancy is the client filter for reads (A13): the client's own ID, or nil
+// for an admin, who sees every client's data.
+func tenancy(c domain.Client) *uuid.UUID {
+	if c.HasScope(domain.ScopeAdmin) {
+		return nil
+	}
+	return &c.ID
 }
 
 func (a *authenticator) authenticate(r *http.Request) (domain.Client, error) {

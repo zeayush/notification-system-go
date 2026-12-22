@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/zeayush/notification-system-go/internal/config"
+	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
 const dbURL = "postgres://notify:s3cret-pw@localhost:5432/notify?sslmode=disable"
@@ -34,6 +35,28 @@ func TestLoad_DefaultsWithOnlyRequiredVars(t *testing.T) {
 	}
 	if got := c.PG.Pool("notify-api"); got.URL != dbURL || got.AppName != "notify-api" {
 		t.Fatalf("Pool() = %+v", got)
+	}
+	if m := c.Retry.MaxAttempts; m[domain.ChannelPush] != 5 || m[domain.ChannelEmail] != 8 || m[domain.ChannelSMS] != 4 {
+		t.Errorf("max attempts = %v, want push 5, email 8, sms 4", m)
+	}
+	if c.Sweep.Horizon != time.Hour {
+		t.Errorf("horizon = %v, want 1h", c.Sweep.Horizon)
+	}
+}
+
+func TestLoad_DeliveryLimits(t *testing.T) {
+	t.Parallel()
+	e := minimal()
+	e["MAX_ATTEMPTS_SMS"] = "0"
+	e["SCHEDULE_HORIZON"] = "-1m"
+	_, err := config.Load(env(e))
+	if err == nil {
+		t.Fatal("Load() = nil error")
+	}
+	for _, key := range []string{"MAX_ATTEMPTS_SMS", "SCHEDULE_HORIZON"} {
+		if !strings.Contains(err.Error(), key) {
+			t.Errorf("error doesn't mention %s:\n%v", key, err)
+		}
 	}
 }
 

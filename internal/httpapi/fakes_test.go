@@ -16,9 +16,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/zeayush/notification-system-go/internal/apikey"
+	"github.com/zeayush/notification-system-go/internal/dispatch"
 	"github.com/zeayush/notification-system-go/internal/domain"
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
 	"github.com/zeayush/notification-system-go/internal/platform/ids"
+	"github.com/zeayush/notification-system-go/internal/template"
 )
 
 // fakeAuth is an AuthStore over a fixed set of keys that counts lookups.
@@ -124,45 +126,176 @@ func (f *fakeUsers) SetPreferences(_ context.Context, id string, p domain.Prefer
 	return nil
 }
 
+// fakeTemplates is a TemplateAdmin that records what it was given. Template
+// knows only "booking_confirmed"; err, if set, fails every call.
+type fakeTemplates struct {
+	mu       sync.Mutex
+	created  []string
+	versions [][]domain.TemplateSource
+	warnings []template.Warning
+	previews []template.Preview
+	lastVars template.Vars
+	err      error
+}
+
+func (f *fakeTemplates) CreateTemplate(_ context.Context, key, _ string, _ []domain.Channel) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	f.created = append(f.created, key)
+	return nil
+}
+
+func (f *fakeTemplates) CreateVersion(_ context.Context, _ string, srcs []domain.TemplateSource) (int, []template.Warning, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return 0, nil, f.err
+	}
+	f.versions = append(f.versions, srcs)
+	return len(f.versions), f.warnings, nil
+}
+
+func (f *fakeTemplates) Publish(context.Context, string, int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.err
+}
+
+func (f *fakeTemplates) Template(_ context.Context, key string) (domain.TemplateInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return domain.TemplateInfo{}, f.err
+	}
+	if key != "booking_confirmed" {
+		return domain.TemplateInfo{}, domain.ErrTemplateNotFound
+	}
+	return domain.TemplateInfo{Key: key, Category: "transactional", DefaultChannels: []domain.Channel{domain.ChannelEmail}}, nil
+}
+
+func (f *fakeTemplates) Preview(_ context.Context, _ string, _ int, v template.Vars) ([]template.Preview, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.lastVars = v
+	return f.previews, nil
+}
+
+// fakeDispatch is a Dispatcher that records each send and returns result.
+type fakeDispatch struct {
+	mu      sync.Mutex
+	cmds    []dispatch.SendCommand
+	clients []uuid.UUID
+	result  dispatch.Result
+	err     error
+}
+
+func (f *fakeDispatch) Send(_ context.Context, clientID uuid.UUID, cmd dispatch.SendCommand) (dispatch.Result, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cmds = append(f.cmds, cmd)
+	f.clients = append(f.clients, clientID)
+	return f.result, f.err
+}
+
+// fakeNotifications holds one notification, owned by n.ClientID, and applies
+// the tenancy filter as the store does. It records the last history query.
+type fakeNotifications struct {
+	mu         sync.Mutex
+	n          domain.Notification
+	views      []domain.DeliveryView
+	history    []domain.Delivery
+	lastClient *uuid.UUID
+	lastBefore *domain.DeliveryCursor
+	lastLimit  int
+}
+
+func (f *fakeNotifications) GetNotification(_ context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.Notification, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id != f.n.ID || (clientID != nil && *clientID != f.n.ClientID) {
+		return domain.Notification{}, domain.ErrNotFound
+	}
+	return f.n, nil
+}
+
+func (f *fakeNotifications) NotificationTimeline(context.Context, uuid.UUID) ([]domain.DeliveryView, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.views, nil
+}
+
+func (f *fakeNotifications) UserDeliveries(_ context.Context, _ string, clientID *uuid.UUID,
+	before *domain.DeliveryCursor, limit int,
+) ([]domain.Delivery, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastClient, f.lastBefore, f.lastLimit = clientID, before, limit
+	return f.history[:min(limit, len(f.history))], nil
+}
+
 // harness is a Server wired to fakes, with one send-scoped and one admin key.
 type harness struct {
-	srv      *Server
-	handler  http.Handler
-	auth     *fakeAuth
-	users    *fakeUsers
-	reg      *prometheus.Registry
-	clock    *clock.Manual
-	sendKey  string
-	adminKey string
+	srv           *Server
+	handler       http.Handler
+	auth          *fakeAuth
+	users         *fakeUsers
+	templates     *fakeTemplates
+	dispatch      *fakeDispatch
+	notifications *fakeNotifications
+	reg           *prometheus.Registry
+	clock         *clock.Manual
+	sendKey       string
+	adminKey      string
+	sendClient    uuid.UUID
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	sendKey, sendHash := apikey.Generate()
 	adminKey, adminHash := apikey.Generate()
+	sendClient := uuid.Must(uuid.NewV7())
 	h := &harness{
 		auth: &fakeAuth{clients: map[[32]byte]domain.Client{
-			sendHash:  {ID: uuid.Must(uuid.NewV7()), Name: "hotel", Scopes: []domain.Scope{domain.ScopeSend}},
+			sendHash:  {ID: sendClient, Name: "hotel", Scopes: []domain.Scope{domain.ScopeSend}},
 			adminHash: {ID: uuid.Must(uuid.NewV7()), Name: "admin", Scopes: []domain.Scope{domain.ScopeAdmin}},
 		}},
-		users:    newFakeUsers(),
-		reg:      prometheus.NewRegistry(),
-		clock:    clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
-		sendKey:  sendKey,
-		adminKey: adminKey,
+		users:         newFakeUsers(),
+		templates:     &fakeTemplates{},
+		dispatch:      &fakeDispatch{},
+		notifications: &fakeNotifications{},
+		reg:           prometheus.NewRegistry(),
+		clock:         clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+		sendKey:       sendKey,
+		adminKey:      adminKey,
+		sendClient:    sendClient,
 	}
-	h.srv = New("127.0.0.1:0", Deps{
-		Log:          slog.New(slog.DiscardHandler),
-		Registry:     h.reg,
-		Auth:         h.auth,
-		Users:        h.users,
-		PingPostgres: func(context.Context) error { return nil },
-		Clock:        h.clock,
-		IDs:          &ids.Seq{},
-	})
+	h.srv = New("127.0.0.1:0", h.deps())
 	h.srv.ready.Store(true)
 	h.handler = h.srv.Handler()
 	return h
+}
+
+// deps returns Deps wired to the harness's fakes; tests that need a variant
+// change a field and call New themselves.
+func (h *harness) deps() Deps {
+	return Deps{
+		Log:           slog.New(slog.DiscardHandler),
+		Registry:      h.reg,
+		Auth:          h.auth,
+		Users:         h.users,
+		Templates:     h.templates,
+		Dispatch:      h.dispatch,
+		Notifications: h.notifications,
+		PingPostgres:  func(context.Context) error { return nil },
+		Clock:         h.clock,
+		IDs:           &ids.Seq{},
+	}
 }
 
 // do sends a request through the full middleware chain.

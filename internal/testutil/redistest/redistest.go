@@ -7,7 +7,6 @@ package redistest
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"testing"
@@ -15,6 +14,8 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
+
+	"github.com/zeayush/notification-system-go/internal/testutil"
 )
 
 // Image is the Redis image tests run against; it matches deploy/docker-compose.yml.
@@ -27,42 +28,41 @@ var (
 	dbs  chan int // free logical DB indices
 )
 
-// Main starts the container, runs the tests and removes the container. Call it
-// from TestMain. Under -short it starts nothing.
-func Main(m *testing.M) {
-	os.Exit(run(m))
-}
+// Main starts Redis, runs the tests and removes the container. Call it from
+// TestMain; a package that also needs Postgres uses testutil.Main(m,
+// pgtest.Start, redistest.Start) instead. Under -short it starts nothing.
+func Main(m *testing.M) { testutil.Main(m, Start) }
 
-func run(m *testing.M) int {
-	flag.Parse()
+// Start starts the container and returns the function that removes it. Under
+// -short it starts nothing. Flags must be parsed first (testutil.Main does it).
+func Start() (stop func(), err error) {
 	if testing.Short() {
-		return m.Run()
+		return func() {}, nil
 	}
 	ctx := context.Background()
 	c, err := tcredis.Run(ctx, Image)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "redistest: start redis: %v\n", err)
-		return 1
+		return nil, fmt.Errorf("redistest: start redis: %w", err)
 	}
-	defer func() {
+	terminate := func() {
 		if err := testcontainers.TerminateContainer(c); err != nil {
 			fmt.Fprintf(os.Stderr, "redistest: terminate redis: %v\n", err)
 		}
-	}()
+	}
 	url, err := c.ConnectionString(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "redistest: connection string: %v\n", err)
-		return 1
+		terminate()
+		return nil, fmt.Errorf("redistest: connection string: %w", err)
 	}
 	if base, err = redis.ParseURL(url); err != nil {
-		fmt.Fprintf(os.Stderr, "redistest: parse url: %v\n", err)
-		return 1
+		terminate()
+		return nil, fmt.Errorf("redistest: parse url: %w", err)
 	}
 	dbs = make(chan int, logicalDBs)
 	for i := range logicalDBs {
 		dbs <- i
 	}
-	return m.Run()
+	return terminate, nil
 }
 
 // URL returns a redis:// URL for logical database db, for code that takes a URL.

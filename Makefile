@@ -60,5 +60,5 @@ tidy: ## go mod tidy, then fail if go.mod or go.sum changed
 	git diff --exit-code go.mod go.sum
 
 .PHONY: smoke
-smoke: ## Day 1 done-when check: compose + migrate + API + curl
-	bash scripts/smoke-day1.sh
+smoke: ## Done-when checks so far: compose + migrate + API + curl
+	bash scripts/smoke.sh

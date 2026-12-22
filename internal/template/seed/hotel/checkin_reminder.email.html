@@ -1,0 +1,5 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>A reminder that your check-in{{with .hotel_name}} at <strong>{{.}}</strong>{{end}} is on
+  <strong>{{date "Monday, 2 January" .check_in}}</strong>{{with .checkin_time}}, from {{.}}{{end}}.</p>
+<p>Please bring a photo ID. We look forward to welcoming you.</p>
+<p style="color:#888888;font-size:13px;">Reservation {{.reservation_id}}</p>

@@ -108,7 +108,10 @@ CREATE TABLE notifications (
                                                    'CANCELLING','CANCELLED')),  -- A10, A19: no PLANNING
   send_at          TIMESTAMPTZ,
   expires_at       TIMESTAMPTZ,                           -- e.g. OTP: now()+5m; the worker → EXPIRED after it
-  response         JSONB,                                 -- stored 202 body, replayed byte for byte (A8)
+  -- The stored 202 body, replayed byte for byte (A8). BYTEA, not JSONB: JSONB
+  -- reorders keys and rewrites whitespace, so the replay would differ from the
+  -- original. The body is opaque here; it is never queried into.
+  response         BYTEA,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (client_id, idempotency_key)
 );

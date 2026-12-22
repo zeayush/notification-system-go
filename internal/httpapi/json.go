@@ -15,9 +15,14 @@ import (
 // fields and trailing data ({"a":1}{"b":2}) are rejected. Malformed input is a
 // *domain.ValidationError (400); an oversized body keeps its
 // *http.MaxBytesError (413).
+//
+// Numbers inside free-form values (template data) decode as json.Number, not
+// float64: an amount in paise above 2^53 must not be silently rounded, and
+// money() must be able to tell 845000 from 845000.5.
 func decodeStrict(r *http.Request, dst any) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
+	dec.UseNumber()
 	if err := dec.Decode(dst); err != nil {
 		return decodeError(err)
 	}

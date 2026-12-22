@@ -1,0 +1,10 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>Your booking{{with .hotel_name}} at <strong>{{.}}</strong>{{end}} is confirmed.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:16px 0;">
+  <tr><td style="padding:4px 16px 4px 0;color:#888888;">Reservation</td><td style="padding:4px 0;">{{.reservation_id}}</td></tr>
+  <tr><td style="padding:4px 16px 4px 0;color:#888888;">Check-in</td><td style="padding:4px 0;">{{date "Mon, 2 Jan 2006" .check_in}}</td></tr>
+  {{with .check_out}}<tr><td style="padding:4px 16px 4px 0;color:#888888;">Check-out</td><td style="padding:4px 0;">{{date "Mon, 2 Jan 2006" .}}</td></tr>{{end}}
+  {{with .room_type}}<tr><td style="padding:4px 16px 4px 0;color:#888888;">Room</td><td style="padding:4px 0;">{{.}}</td></tr>{{end}}
+  <tr><td style="padding:4px 16px 4px 0;color:#888888;">Paid</td><td style="padding:4px 0;"><strong>{{money .amount_paise}}</strong></td></tr>
+</table>
+<p>See you soon.</p>

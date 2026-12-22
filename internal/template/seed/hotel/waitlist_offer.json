@@ -1,0 +1,38 @@
+{
+  "key": "waitlist_offer",
+  "category": "transactional",
+  "default_channels": ["sms", "email", "push"],
+  "example": {
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "offer_link": "https://hotel.example/offer/W-51QX",
+    "offer_expires_at": "2027-01-10T18:30:00Z",
+    "hotel_name": "Seaview Residency"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "A room is available for {{date `2 Jan` .check_in}}",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nGood news: a room has opened up{{with .hotel_name}} at {{.}}{{end}} for {{date `Mon, 2 Jan 2006` .check_in}} to {{date `Mon, 2 Jan 2006` .check_out}}.\n\nIt's yours if you book by {{date `2 Jan, 3:04 PM` .offer_expires_at .user.timezone}}:\n{{.offer_link}}\n\nAfter that, the offer goes to the next guest on the waitlist.",
+      "body_html_file": "waitlist_offer.email.html",
+      "link": "{{.offer_link}}",
+      "required_vars": ["check_in", "check_out", "offer_expires_at", "offer_link"],
+      "optional_vars": ["hotel_name"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "A room is available",
+      "body_text": "Book by {{date `3:04 PM` .offer_expires_at .user.timezone}} to get your room for {{date `2 Jan` .check_in}} - {{date `2 Jan` .check_out}}.",
+      "link": "{{.offer_link}}",
+      "required_vars": ["check_in", "check_out", "offer_expires_at", "offer_link"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "A room opened up for {{date `2 Jan` .check_in}} - {{date `2 Jan` .check_out}}. Book by {{date `2 Jan 3:04 PM` .offer_expires_at .user.timezone}}: {{.offer_link}}",
+      "required_vars": ["check_in", "check_out", "offer_expires_at", "offer_link"]
+    }
+  ]
+}

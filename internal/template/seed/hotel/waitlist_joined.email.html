@@ -1,0 +1,5 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>You're on the waitlist{{with .hotel_name}} at <strong>{{.}}</strong>{{end}} for
+  <strong>{{date "Mon, 2 Jan 2006" .check_in}}</strong> to <strong>{{date "Mon, 2 Jan 2006" .check_out}}</strong>.</p>
+<p>If a room opens up we'll send you an offer straight away. Offers are held for a short time only,
+  so keep an eye on your notifications.</p>

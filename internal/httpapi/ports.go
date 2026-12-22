@@ -6,7 +6,11 @@ package httpapi
 import (
 	"context"
 
+	"github.com/google/uuid"
+
+	"github.com/zeayush/notification-system-go/internal/dispatch"
 	"github.com/zeayush/notification-system-go/internal/domain"
+	"github.com/zeayush/notification-system-go/internal/template"
 )
 
 // AuthStore finds the API client that owns a key.
@@ -24,6 +28,32 @@ type UserStore interface {
 	RemoveDevice(ctx context.Context, userID, token string) error
 	GetPreferences(ctx context.Context, userID string) (domain.EffectivePreferences, error)
 	SetPreferences(ctx context.Context, userID string, p domain.Preferences) error
+}
+
+// TemplateAdmin manages templates (*template.Admin). Errors follow the domain
+// contract: *domain.ValidationError, domain.ErrConflict, domain.ErrNotFound,
+// domain.ErrTemplateNotFound.
+type TemplateAdmin interface {
+	CreateTemplate(ctx context.Context, key, category string, defaults []domain.Channel) error
+	CreateVersion(ctx context.Context, key string, srcs []domain.TemplateSource) (int, []template.Warning, error)
+	Publish(ctx context.Context, key string, version int) error
+	Template(ctx context.Context, key string) (domain.TemplateInfo, error)
+	Preview(ctx context.Context, key string, version int, v template.Vars) ([]template.Preview, error)
+}
+
+// Dispatcher accepts transactional sends (*dispatch.Service). Errors follow
+// the domain contract; see dispatch.Service.Send.
+type Dispatcher interface {
+	Send(ctx context.Context, clientID uuid.UUID, cmd dispatch.SendCommand) (dispatch.Result, error)
+}
+
+// NotificationStore reads notifications and delivery history. A nil clientID
+// means an admin caller; otherwise another client's rows are not found (A13).
+type NotificationStore interface {
+	GetNotification(ctx context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.Notification, error)
+	NotificationTimeline(ctx context.Context, notificationID uuid.UUID) ([]domain.DeliveryView, error)
+	UserDeliveries(ctx context.Context, userID string, clientID *uuid.UUID,
+		before *domain.DeliveryCursor, limit int) ([]domain.Delivery, error)
 }
 
 // PingFunc checks a dependency for /readyz.

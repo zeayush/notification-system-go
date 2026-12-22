@@ -1,0 +1,5 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>Your payment for booking <strong>{{.reservation_id}}</strong> arrived after the hold had expired and the room had been
+  released, so we've refunded <strong>{{money .refund_amount_paise}}</strong> in full. Depending on your bank, it can take
+  5-7 working days to show up.</p>
+<p>We're sorry for the trouble. If you'd still like to stay, you're welcome to book again.</p>

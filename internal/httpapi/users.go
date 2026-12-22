@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"net/mail"
 	"regexp"
 	"strings"
 	"time"
@@ -14,32 +13,28 @@ import (
 // handlers holds what the route handlers need. Handlers stay thin: decode,
 // validate the shape, call the store or a service, encode.
 type handlers struct {
-	users       UserStore
-	errs        *errorWriter
-	phoneRegion string
+	users         UserStore
+	templates     TemplateAdmin
+	dispatch      Dispatcher
+	notifications NotificationStore
+	errs          *errorWriter
+	phoneRegion   string
 
 	ready     func() bool
 	pingPG    PingFunc
 	pingRedis PingFunc
 }
 
-// Input limits. User IDs come from the caller and end up in logs, Redis keys
-// and URLs, so they are constrained to a safe alphabet.
-var (
-	userIDRe   = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
-	localeRe   = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
-	categoryRe = regexp.MustCompile(`^[a-z_]{1,32}$`)
-)
+// Input limits. The rules for user IDs, emails and locales live in domain
+// (recipient.go), shared with the send path.
+var categoryRe = regexp.MustCompile(`^[a-z_]{1,32}$`)
 
 const (
-	maxNameLen     = 200
-	maxEmailLen    = 254
-	maxAttrs       = 32
-	maxAttrKeyLen  = 64
-	maxAttrValLen  = 256
-	maxTokenLen    = 4096
-	maxCategories  = 16
-	maxLocaleBytes = 35
+	maxAttrs      = 32
+	maxAttrKeyLen = 64
+	maxAttrValLen = 256
+	maxTokenLen   = 4096
+	maxCategories = 16
 )
 
 // --- DTOs ---------------------------------------------------------------------
@@ -90,11 +85,11 @@ func (req userRequest) toUser(id, region string) (domain.User, error) {
 		Timezone: strings.TrimSpace(req.Timezone),
 		Attrs:    req.Attrs,
 	}
-	if len(u.Name) > maxNameLen {
+	if len(u.Name) > domain.MaxNameLen {
 		return domain.User{}, &domain.ValidationError{Field: "name", Msg: "at most 200 bytes"}
 	}
 	if e := strings.TrimSpace(req.Email); e != "" {
-		if !validEmail(e) {
+		if !domain.ValidEmail(e) {
 			return domain.User{}, &domain.InvalidRecipientError{Field: "email", Msg: "not a valid email address"}
 		}
 		u.Email = e
@@ -106,7 +101,7 @@ func (req userRequest) toUser(id, region string) (domain.User, error) {
 		}
 		u.PhoneE164 = e164
 	}
-	if u.Locale != "" && (len(u.Locale) > maxLocaleBytes || !localeRe.MatchString(u.Locale)) {
+	if u.Locale != "" && !domain.ValidLocale(u.Locale) {
 		return domain.User{}, &domain.ValidationError{Field: "locale", Msg: "must be a BCP 47 tag like en or en-IN"}
 	}
 	if u.Timezone != "" {
@@ -119,15 +114,6 @@ func (req userRequest) toUser(id, region string) (domain.User, error) {
 		return domain.User{}, err
 	}
 	return u, nil
-}
-
-// validEmail accepts a bare address (no display name, no comments).
-func validEmail(s string) bool {
-	if len(s) > maxEmailLen {
-		return false
-	}
-	a, err := mail.ParseAddress(s)
-	return err == nil && a.Name == "" && a.Address == s
 }
 
 func validateAttrs(attrs map[string]string) error {
@@ -183,8 +169,8 @@ func toPreferences(req map[string]map[string]bool) (domain.Preferences, error) {
 // userID returns the validated {id} path value.
 func userID(r *http.Request) (string, error) {
 	id := r.PathValue("id")
-	if !userIDRe.MatchString(id) {
-		return "", &domain.ValidationError{Field: "id", Msg: "user IDs are 1–128 characters of A-Z a-z 0-9 _ . : -"}
+	if err := domain.ValidateUserID("id", id); err != nil {
+		return "", err
 	}
 	return id, nil
 }

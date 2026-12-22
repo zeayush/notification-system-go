@@ -1,0 +1,35 @@
+{
+  "key": "hold_expiring",
+  "category": "transactional",
+  "default_channels": ["sms", "push"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "pay_link": "https://hotel.example/pay/R-8F3K2Q",
+    "hold_expires_at": "2027-01-10T18:30:00Z"
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "Your hold on {{.reservation_id}} ends soon",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nThe hold on booking {{.reservation_id}} ends at {{date `3:04 PM on 2 Jan` .hold_expires_at .user.timezone}}. Pay before then to keep your room:\n{{.pay_link}}",
+      "body_html_file": "hold_expiring.email.html",
+      "link": "{{.pay_link}}",
+      "required_vars": ["hold_expires_at", "pay_link", "reservation_id"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Your hold ends soon",
+      "body_text": "Pay by {{date `3:04 PM` .hold_expires_at .user.timezone}} to keep booking {{.reservation_id}}.",
+      "link": "{{.pay_link}}",
+      "required_vars": ["hold_expires_at", "pay_link", "reservation_id"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Your hold on booking {{.reservation_id}} ends at {{date `3:04 PM` .hold_expires_at .user.timezone}}. Pay now to keep it: {{.pay_link}}",
+      "required_vars": ["hold_expires_at", "pay_link", "reservation_id"]
+    }
+  ]
+}

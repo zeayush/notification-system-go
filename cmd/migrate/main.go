@@ -3,10 +3,11 @@
 // only after it has completed, so replicas never race migrations and the API
 // needs no DDL privileges.
 //
-//	migrate          apply migrations, bootstrap the admin client
+//	migrate          apply migrations, bootstrap the admin client, seed templates
 //	migrate keygen   print a fresh API key (for ADMIN_BOOTSTRAP_KEY)
 //
-// Re-running it is safe: applied migrations and an existing admin are skipped.
+// Re-running it is safe: applied migrations, an existing admin and templates
+// with a published version are skipped.
 package main
 
 import (
@@ -28,6 +29,8 @@ import (
 	"github.com/zeayush/notification-system-go/internal/platform/logging"
 	"github.com/zeayush/notification-system-go/internal/platform/pg"
 	"github.com/zeayush/notification-system-go/internal/store/postgres"
+	"github.com/zeayush/notification-system-go/internal/template"
+	"github.com/zeayush/notification-system-go/internal/template/seed"
 	"github.com/zeayush/notification-system-go/migrations"
 )
 
@@ -77,8 +80,28 @@ func run() int {
 		return 1
 	}
 
-	// Day 2 adds: seed the hotel templates through the validator (A21).
+	if err := seedTemplates(ctx, st, log); err != nil {
+		log.Error("seed templates", logging.Err(err))
+		return 1
+	}
 	return 0
+}
+
+// seedTemplates installs the hotel's templates through the template admin, so
+// they pass the same validation as an operator's (A21). Templates that already
+// have a published version are left alone.
+func seedTemplates(ctx context.Context, st *postgres.Store, log *slog.Logger) error {
+	files, err := seed.Load(seed.HotelFS())
+	if err != nil {
+		return err
+	}
+	admin := template.NewAdmin(st, template.NewRenderer(st))
+	published, err := seed.Apply(ctx, admin, files)
+	if err != nil {
+		return err
+	}
+	log.Info("templates seeded", slog.Int("published", len(published)), slog.Int("total", len(files)))
+	return nil
 }
 
 // adminStore is what bootstrapAdmin needs from the store.

@@ -72,11 +72,9 @@ func TestRecover_PanicBecomes500AndIsCounted(t *testing.T) {
 	h := newHarness(t)
 	h.users.users["boom"] = domain.User{ID: "boom"}
 	reg := prometheus.NewRegistry()
-	srv := New("127.0.0.1:0", Deps{
-		Log: h.srv.log, Registry: reg, Auth: h.auth, Users: &panicUsers{fakeUsers: h.users},
-		PingPostgres: func(context.Context) error { return nil },
-	})
-	h.handler = srv.Handler()
+	d := h.deps()
+	d.Registry, d.Users = reg, &panicUsers{fakeUsers: h.users}
+	h.handler = New("127.0.0.1:0", d).Handler()
 
 	rec := h.do(t, http.MethodGet, "/v1/users/boom", h.sendKey, "")
 	if rec.Code != http.StatusInternalServerError {
@@ -131,11 +129,10 @@ func TestReadyz(t *testing.T) {
 func TestReadyz_RedisDownIsDegradedButReady(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	srv := New("127.0.0.1:0", Deps{
-		Log: h.srv.log, Auth: h.auth, Users: h.users,
-		PingPostgres: func(context.Context) error { return nil },
-		PingRedis:    func(context.Context) error { return domain.ErrUnavailable },
-	})
+	d := h.deps()
+	d.Registry = nil // the harness's registry already holds this package's metrics
+	d.PingRedis = func(context.Context) error { return domain.ErrUnavailable }
+	srv := New("127.0.0.1:0", d)
 	srv.ready.Store(true)
 	h.handler = srv.Handler()
 	rec := h.do(t, http.MethodGet, "/readyz", "", "")

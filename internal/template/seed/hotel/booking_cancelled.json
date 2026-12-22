@@ -1,0 +1,35 @@
+{
+  "key": "booking_cancelled",
+  "category": "transactional",
+  "default_channels": ["email"],
+  "example": {
+    "reservation_id": "R-8F3K2Q",
+    "refund_amount_paise": 845000
+  },
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "Booking {{.reservation_id}} cancelled",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\nYour booking {{.reservation_id}} has been cancelled.{{with .refund_amount_paise}}\n\nA refund of {{money .}} is on its way to your original payment method. Depending on your bank, it can take 5-7 working days to show up.{{end}}\n\nWe hope to host you another time.",
+      "body_html_file": "booking_cancelled.email.html",
+      "required_vars": ["reservation_id"],
+      "optional_vars": ["refund_amount_paise"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "Booking cancelled",
+      "body_text": "Booking {{.reservation_id}} is cancelled.{{with .refund_amount_paise}} Your refund of {{money .}} is on its way.{{end}}",
+      "required_vars": ["reservation_id"],
+      "optional_vars": ["refund_amount_paise"]
+    },
+    {
+      "channel": "sms",
+      "locale": "en",
+      "body_text": "Booking {{.reservation_id}} is cancelled.{{with .refund_amount_paise}} A refund of {{money . `Rs. `}} is on its way to your original payment method.{{end}}",
+      "required_vars": ["reservation_id"],
+      "optional_vars": ["refund_amount_paise"]
+    }
+  ]
+}

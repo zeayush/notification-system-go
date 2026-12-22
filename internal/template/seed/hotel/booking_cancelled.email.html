@@ -1,0 +1,5 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>Your booking <strong>{{.reservation_id}}</strong> has been cancelled.</p>
+{{with .refund_amount_paise}}<p>A refund of <strong>{{money .}}</strong> is on its way to your original payment method.
+  Depending on your bank, it can take 5-7 working days to show up.</p>{{end}}
+<p>We hope to host you another time.</p>

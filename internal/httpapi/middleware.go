@@ -14,8 +14,11 @@ import (
 	"github.com/zeayush/notification-system-go/internal/platform/logging"
 )
 
-// maxBodyBytes bounds every request body.
-const maxBodyBytes = 64 << 10
+// Request body limits, applied per route group in routes (server.go).
+const (
+	maxBodyBytes         = 64 << 10
+	maxTemplateBodyBytes = 256 << 10 // template versions carry whole email bodies
+)
 
 type middleware func(http.Handler) http.Handler
 

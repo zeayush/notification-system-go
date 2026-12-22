@@ -29,13 +29,17 @@ const (
 	shutdownTimeout   = 20 * time.Second
 )
 
-// Deps are the server's collaborators. Log, Auth, Users and PingPostgres are
-// required; New panics without them (a wiring bug).
+// Deps are the server's collaborators. Log, Auth, Users, Templates, Dispatch,
+// Notifications and PingPostgres are required; New panics without them (a
+// wiring bug).
 type Deps struct {
-	Log      *slog.Logger
-	Registry *prometheus.Registry // metrics are registered here and served on /metrics
-	Auth     AuthStore
-	Users    UserStore
+	Log           *slog.Logger
+	Registry      *prometheus.Registry // metrics are registered here and served on /metrics
+	Auth          AuthStore
+	Users         UserStore
+	Templates     TemplateAdmin
+	Dispatch      Dispatcher
+	Notifications NotificationStore
 
 	PingPostgres PingFunc // required for /readyz
 	PingRedis    PingFunc // optional: Redis down means degraded, not unready
@@ -58,7 +62,8 @@ type Server struct {
 
 // New builds the server and its routes.
 func New(addr string, d Deps) *Server {
-	if d.Log == nil || d.Auth == nil || d.Users == nil || d.PingPostgres == nil {
+	if d.Log == nil || d.Auth == nil || d.Users == nil || d.Templates == nil || d.Dispatch == nil ||
+		d.Notifications == nil || d.PingPostgres == nil {
 		panic("httpapi.New: missing required dependency")
 	}
 	if d.Registry == nil {
@@ -98,18 +103,29 @@ func (s *Server) routes(d Deps) http.Handler {
 	e := &errorWriter{log: d.Log}
 	auth := newAuthenticator(d.Auth, d.Clock, e)
 	h := &handlers{
-		users:       d.Users,
-		errs:        e,
-		phoneRegion: d.PhoneRegion,
-		ready:       s.ready.Load,
-		pingPG:      d.PingPostgres,
-		pingRedis:   d.PingRedis,
+		users:         d.Users,
+		templates:     d.Templates,
+		dispatch:      d.Dispatch,
+		notifications: d.Notifications,
+		errs:          e,
+		phoneRegion:   d.PhoneRegion,
+		ready:         s.ready.Load,
+		pingPG:        d.PingPostgres,
+		pingRedis:     d.PingRedis,
 	}
 
 	// Each group wrapper records the matched pattern for logs and metrics
-	// (see route in middleware.go) before any per-group middleware runs.
-	public := func(fn http.HandlerFunc) http.Handler { return route(fn) }
-	send := func(fn http.HandlerFunc) http.Handler { return route(auth.require(domain.ScopeSend)(fn)) }
+	// (see route in middleware.go) before any per-group middleware runs, and
+	// sets the group's body limit, so the limit is visible here with the routes.
+	public := func(fn http.HandlerFunc) http.Handler {
+		return route(bodyLimit(maxBodyBytes)(fn))
+	}
+	send := func(fn http.HandlerFunc) http.Handler {
+		return route(bodyLimit(maxBodyBytes)(auth.require(domain.ScopeSend)(fn)))
+	}
+	admin := func(fn http.HandlerFunc) http.Handler {
+		return route(bodyLimit(maxTemplateBodyBytes)(auth.require(domain.ScopeAdmin)(fn)))
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", public(h.healthz))
@@ -123,12 +139,22 @@ func (s *Server) routes(d Deps) http.Handler {
 	mux.Handle("DELETE /v1/users/{id}/devices/{token}", send(h.removeDevice))
 	mux.Handle("GET /v1/users/{id}/preferences", send(h.getPreferences))
 	mux.Handle("PUT /v1/users/{id}/preferences", send(h.putPreferences))
+	mux.Handle("GET /v1/users/{id}/deliveries", send(h.userDeliveries))
 
-	// Outermost first: observe → recover → bodyLimit → timeout → mux.
+	mux.Handle("POST /v1/notifications", send(h.sendNotification))
+	mux.Handle("GET /v1/notifications/{id}", send(h.getNotification))
+
+	mux.Handle("POST /v1/templates", admin(h.createTemplate))
+	mux.Handle("GET /v1/templates/{key}", admin(h.getTemplate))
+	mux.Handle("POST /v1/templates/{key}/versions", admin(h.createVersion))
+	mux.Handle("POST /v1/templates/{key}/publish", admin(h.publishTemplate))
+	mux.Handle("POST /v1/templates/{key}/preview", admin(h.previewTemplate))
+
+	// Outermost first: observe → recover → timeout → mux. Body limits are per
+	// route group (above); a request no route matches never has its body read.
 	return chain(mux,
 		observe(d.Log, m, d.IDs),
 		recoverPanics(d.Log, m, e),
-		bodyLimit(maxBodyBytes),
 		timeout(d.RequestTimeout),
 	)
 }

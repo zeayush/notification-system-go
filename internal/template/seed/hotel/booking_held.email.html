@@ -1,0 +1,7 @@
+<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p>
+<p>We're holding your room{{with .hotel_name}} at <strong>{{.}}</strong>{{end}}
+  from <strong>{{date "Mon, 2 Jan 2006" .check_in}}</strong> to <strong>{{date "Mon, 2 Jan 2006" .check_out}}</strong>.</p>
+<p>Pay <strong>{{money .amount_paise}}</strong> by {{date "2 Jan, 3:04 PM" .hold_expires_at .user.timezone}} to confirm it.
+  After that the hold ends and the room is released.</p>
+<p><a href="{{.pay_link}}" style="display:inline-block;padding:12px 20px;background:#1a56db;color:#ffffff;text-decoration:none;border-radius:4px;">Pay now</a></p>
+<p style="color:#888888;font-size:13px;">Reservation {{.reservation_id}}</p>

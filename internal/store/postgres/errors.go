@@ -66,6 +66,14 @@ func mapErr(err error) error {
 	return err
 }
 
+// fkViolation reports whether err is a foreign-key violation of constraint, for
+// the few places where a missing referent is the caller's mistake (400) rather
+// than a missing resource (404).
+func fkViolation(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == codeForeignKeyViolation && pgErr.ConstraintName == constraint
+}
+
 func isDomain(err error) bool {
 	var (
 		ve  *domain.ValidationError

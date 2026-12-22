@@ -13,8 +13,10 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"strings"
 	"time"
 
+	"github.com/zeayush/notification-system-go/internal/domain"
 	"github.com/zeayush/notification-system-go/internal/platform/logging"
 	"github.com/zeayush/notification-system-go/internal/platform/pg"
 	"github.com/zeayush/notification-system-go/internal/platform/redisx"
@@ -59,6 +61,8 @@ type Config struct {
 
 	PG    PGConfig
 	Redis RedisConfig
+	Retry RetryConfig
+	Sweep SweepConfig
 
 	// AdminBootstrapKey, if set, is the key cmd/migrate gives the first admin client.
 	AdminBootstrapKey Secret
@@ -92,6 +96,19 @@ func (c RedisConfig) Options() redisx.Config {
 	return redisx.Config{URL: c.URL.Reveal(), PoolSize: c.PoolSize}
 }
 
+// RetryConfig bounds delivery attempts. The send path stamps MaxAttempts on
+// each delivery row when it's planned; the worker (Day 4) adds the backoff.
+type RetryConfig struct {
+	MaxAttempts map[domain.Channel]int
+}
+
+// SweepConfig configures the repair sweeper. The send path uses Horizon too: a
+// send_at beyond it is stored SCHEDULED, with nothing in Redis, and the
+// sweeper promotes it when it comes within the horizon.
+type SweepConfig struct {
+	Horizon time.Duration
+}
+
 // Load reads the configuration through getenv (os.Getenv in main; a map lookup
 // in tests) and validates it. The error lists every problem found.
 func Load(getenv func(string) string) (Config, error) {
@@ -112,6 +129,14 @@ func Load(getenv func(string) string) (Config, error) {
 		Redis: RedisConfig{
 			URL:      Secret(r.str("REDIS_URL", "redis://localhost:6379/0")),
 			PoolSize: r.int("REDIS_POOL_SIZE", 20),
+		},
+		Retry: RetryConfig{MaxAttempts: map[domain.Channel]int{
+			domain.ChannelPush:  r.int("MAX_ATTEMPTS_PUSH", 5),
+			domain.ChannelEmail: r.int("MAX_ATTEMPTS_EMAIL", 8),
+			domain.ChannelSMS:   r.int("MAX_ATTEMPTS_SMS", 4),
+		}},
+		Sweep: SweepConfig{
+			Horizon: r.dur("SCHEDULE_HORIZON", time.Hour),
 		},
 		AdminBootstrapKey: r.secret("ADMIN_BOOTSTRAP_KEY"),
 	}
@@ -160,6 +185,14 @@ func (c Config) validate() []error {
 	}
 	if c.Redis.PoolSize < 0 {
 		bad("REDIS_POOL_SIZE", "must not be negative")
+	}
+	for _, ch := range domain.DeliverableChannels() {
+		if n := c.Retry.MaxAttempts[ch]; n < 1 || n > 50 {
+			bad("MAX_ATTEMPTS_"+strings.ToUpper(string(ch)), "want 1–50, got %d", n)
+		}
+	}
+	if c.Sweep.Horizon <= 0 {
+		bad("SCHEDULE_HORIZON", "must be positive")
 	}
 	for key, s := range map[string]Secret{"DATABASE_URL": c.PG.URL, "REDIS_URL": c.Redis.URL} {
 		if s == "" {
