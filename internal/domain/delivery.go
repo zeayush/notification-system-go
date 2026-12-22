@@ -27,6 +27,20 @@ type Delivery struct {
 	CreatedAt     time.Time
 }
 
+// QueuedRef is what the repair sweeper needs to (re)create a delivery's queue
+// entry: which stream, and from when.
+type QueuedRef struct {
+	ID       uuid.UUID
+	Channel  Channel
+	Priority Priority
+	Status   Status
+	// NotBefore is next_attempt_at (A2).
+	NotBefore time.Time
+	// Due is NotBefore <= the database's now(), computed in SQL (A11), so a
+	// due row goes straight to its stream and a future one to the delayed set.
+	Due bool
+}
+
 // ClaimedDelivery is everything a worker needs to send one delivery, loaded by a
 // single claim query (internal/store/postgres/claim.go).
 type ClaimedDelivery struct {

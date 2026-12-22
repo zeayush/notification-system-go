@@ -38,6 +38,14 @@ key: ## Print a fresh API key (use it as ADMIN_BOOTSTRAP_KEY)
 run-api: ## Run the API with .env loaded
 	go run ./cmd/api
 
+.PHONY: run-worker
+run-worker: ## Run the worker (pools, mover, sweeper) with .env loaded
+	go run ./cmd/worker
+
+.PHONY: run-sink
+run-sink: ## Run the fake provider on :8090 (SINK_URL's default)
+	go run ./cmd/sink -addr :8090
+
 .PHONY: build
 build: ## Compile every package
 	go build ./...
@@ -60,5 +68,5 @@ tidy: ## go mod tidy, then fail if go.mod or go.sum changed
 	git diff --exit-code go.mod go.sum
 
 .PHONY: smoke
-smoke: ## Done-when checks so far: compose + migrate + API + curl
+smoke: ## Done-when checks so far: compose + migrate + API + sink + worker + curl
 	bash scripts/smoke.sh

@@ -130,3 +130,77 @@ func TestConfig_NeverPrintsSecrets(t *testing.T) {
 		t.Error("Reveal() lost the value")
 	}
 }
+
+func TestLoad_WorkerDefaults(t *testing.T) {
+	t.Parallel()
+	c, err := config.Load(env(minimal()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := c.Worker
+	for _, role := range config.Roles() {
+		if !w.Has(role) {
+			t.Errorf("default roles lack %q", role)
+		}
+	}
+	email := config.PoolKey{Channel: domain.ChannelEmail, Priority: domain.PriorityHigh}
+	if w.Pools[email] != 8 || len(w.Pools) != 6 || email.String() != "email:high" {
+		t.Errorf("pools = %v", w.Pools)
+	}
+	if w.ClaimBatch != 50 || w.Lease != time.Minute || w.SendTimeout != 10*time.Second ||
+		w.ResultFlush[domain.PriorityHigh] != 0 || w.ResultFlush[domain.PriorityBulk] != 100*time.Millisecond {
+		t.Errorf("worker = %+v", w)
+	}
+	if c.Retry.Base != 2*time.Second || c.Retry.Cap != 10*time.Minute {
+		t.Errorf("retry = %+v", c.Retry)
+	}
+	if s := c.Sweep; s.Interval != 30*time.Second || s.StaleAfter != 15*time.Minute || s.Batch != 5000 {
+		t.Errorf("sweep = %+v", s)
+	}
+}
+
+func TestLoad_WorkerRolesAndPools(t *testing.T) {
+	t.Parallel()
+	e := minimal()
+	e["WORKER_ROLES"] = " Email, sweeper ,"
+	e["POOL_PUSH_BULK"] = "0"
+	e["RESULT_FLUSH_MS_BULK"] = "250"
+	c, err := config.Load(env(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Worker.Has("email") || !c.Worker.Has(config.RoleSweeper) || c.Worker.Has("push") || c.Worker.Has(config.RoleMover) {
+		t.Errorf("roles = %v; want email and sweeper", c.Worker.Roles)
+	}
+	if n := c.Worker.Pools[config.PoolKey{Channel: domain.ChannelPush, Priority: domain.PriorityBulk}]; n != 0 {
+		t.Errorf("push:bulk = %d; want 0 (not started)", n)
+	}
+	if d := c.Worker.ResultFlush[domain.PriorityBulk]; d != 250*time.Millisecond {
+		t.Errorf("bulk flush = %v", d)
+	}
+}
+
+func TestLoad_WorkerInvariants(t *testing.T) {
+	t.Parallel()
+	e := minimal()
+	e["WORKER_ROLES"] = "email,fax"
+	e["LEASE"] = "15s" // not > 2 × SEND_TIMEOUT (10s)
+	e["RECLAIM_IDLE"] = "5s"
+	e["RESULT_FLUSH_MS_HIGH"] = "0.5"
+	e["POOL_SMS_HIGH"] = "-1"
+	e["RETRY_CAP"] = "1s"
+	e["SWEEP_STALE_AFTER"] = "45s"
+	e["SINK_URL"] = "localhost"
+	_, err := config.Load(env(e))
+	if err == nil {
+		t.Fatal("Load() = nil error")
+	}
+	for _, key := range []string{
+		"WORKER_ROLES", "LEASE", "RECLAIM_IDLE", "RESULT_FLUSH_MS_HIGH", "POOL_SMS_HIGH",
+		"RETRY_CAP", "SWEEP_STALE_AFTER", "SINK_URL",
+	} {
+		if !strings.Contains(err.Error(), key) {
+			t.Errorf("error doesn't mention %s:\n%v", key, err)
+		}
+	}
+}

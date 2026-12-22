@@ -71,4 +71,29 @@ func (r *reader) dur(key string, def time.Duration) time.Duration {
 	return d
 }
 
+// ms reads a whole number of milliseconds, for variables named *_MS.
+func (r *reader) ms(key string, def time.Duration) time.Duration {
+	v := strings.TrimSpace(r.get(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		r.fail(key, "not a whole number of milliseconds: %q", v)
+		return def
+	}
+	return time.Duration(n) * time.Millisecond
+}
+
+// list reads a comma-separated list, trimmed and lower-cased, without empty items.
+func (r *reader) list(key string) []string {
+	var out []string
+	for item := range strings.SplitSeq(r.get(key), ",") {
+		if item = strings.ToLower(strings.TrimSpace(item)); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 func (r *reader) err() error { return errors.Join(r.errs...) }

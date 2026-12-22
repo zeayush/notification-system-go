@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Done-when checks so far: compose dev slice + migrate + API, then curl the
 # Day 1 surface (users, preferences, auth, metrics), the Day 2 surface (the
-# seeded templates and their preview) and the Day 3 send path (accept,
-# enqueue, replay, timeline). Needs Docker, Go and jq. Leaves the compose
-# stack running. Each day appends its checks.
+# seeded templates and their preview), the Day 3 send path (accept,
+# enqueue, replay, timeline) and the Day 4 worker (sink sends, retries).
+# Needs Docker, Go and jq. Leaves the compose stack running. Each day appends
+# its checks.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,8 +21,8 @@ go run ./cmd/migrate
 
 go build -o /tmp/notify-api ./cmd/api
 /tmp/notify-api >/tmp/notify-api.log 2>&1 &
-API_PID=$!
-trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+PIDS=($!)
+trap 'kill "${PIDS[@]}" 2>/dev/null || true' EXIT
 
 for _ in $(seq 50); do
   curl -fsS "$API/readyz" >/dev/null 2>&1 && break
@@ -129,3 +130,53 @@ echo "$history" | jq -e '(.deliveries | length) == 2 and (.next_cursor | length)
 
 echo "Day 3 smoke: OK"
 
+# --- Day 4: the worker -------------------------------------------------------
+
+SINK=http://127.0.0.1:18090
+go build -o /tmp/notify-sink ./cmd/sink
+go build -o /tmp/notify-worker ./cmd/worker
+/tmp/notify-sink -addr 127.0.0.1:18090 >/tmp/notify-sink.log 2>&1 &
+PIDS+=($!)
+for _ in $(seq 50); do curl -fsS "$SINK/healthz" >/dev/null 2>&1 && break; sleep 0.2; done
+curl -fsS -X POST "$SINK/ledger/reset" >/dev/null
+
+# Short backoff so the retry check below finishes quickly.
+METRICS_ADDR=127.0.0.1:19091 SINK_URL=$SINK RETRY_BASE=200ms RETRY_CAP=1s SWEEP_INTERVAL=2s \
+  /tmp/notify-worker >/tmp/notify-worker.log 2>&1 &
+PIDS+=($!)
+
+wfail() { echo "FAIL: $*" >&2; tail -50 /tmp/notify-worker.log >&2; exit 1; }
+# email_status ID: the email delivery's status in the timeline.
+email_status() {
+  curl -fsS "$API/v1/notifications/$1" "${auth[@]}" | jq -r '.deliveries[] | select(.channel == "email") | .status'
+}
+wait_status() { # ID STATUS SECONDS
+  for _ in $(seq $(($3 * 5))); do [[ $(email_status "$1") == "$2" ]] && return 0; sleep 0.2; done
+  return 1
+}
+
+# The Day 3 send is picked up and sent.
+wait_status "$id" SENT 15 || wfail "Day 3 email is $(email_status "$id"), want SENT"
+curl -fsS "$SINK/ledger/summary" | jq -e '.received >= 1 and .duplicates == 0' >/dev/null \
+  || wfail "sink ledger: $(curl -fsS "$SINK/ledger/summary")"
+
+# Retries: the sink rejects everything, then recovers.
+curl -fsS -X POST "$SINK/knobs/generic" -d '{"error_rate":1,"error_status":503}' >/dev/null
+key2="smoke-retry-$(date +%s)-$RANDOM"
+code=$(curl -sS -o /tmp/send4.json -w '%{http_code}' -X POST "$API/v1/notifications" "${auth[@]}" \
+  -d '{"idempotency_key":"'"$key2"'","kind":"booking_confirmed","channels":["email"],
+       "to":{"user_id":"guest_42","email":"asha@example.com"},
+       "data":{"reservation_id":"R9","check_in":"2027-01-24","amount_paise":100}}')
+[[ $code == 202 ]] || fail "retry send returned $code: $(cat /tmp/send4.json)"
+id2=$(jq -r .id /tmp/send4.json)
+wait_status "$id2" RETRY 10 || wfail "with the sink failing, email is $(email_status "$id2"), want RETRY"
+curl -fsS -X POST "$SINK/knobs/generic" -d '{}' >/dev/null
+wait_status "$id2" SENT 15 || wfail "after recovery, email is $(email_status "$id2"), want SENT"
+curl -fsS "$API/v1/notifications/$id2" "${auth[@]}" \
+  | jq -e '[.deliveries[] | select(.channel == "email") | .events[]?.type] | index("retry_scheduled") != null' >/dev/null \
+  || wfail "no retry_scheduled event in the timeline"
+
+curl -fsS "http://127.0.0.1:19091/metrics" | grep -q '^notif_deliveries_total{channel="email",provider="sink",result="sent"}' \
+  || wfail "worker metric notif_deliveries_total missing"
+
+echo "Day 4 smoke: OK"

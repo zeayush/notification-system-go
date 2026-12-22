@@ -1,0 +1,189 @@
+// Command worker runs the delivery pools, the delayed-queue mover and the
+// repair sweeper; WORKER_ROLES chooses which (PLAN §24.13). It is wiring only.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+	_ "time/tzdata" // templates format times in the user's timezone
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/zeayush/notification-system-go/internal/config"
+	"github.com/zeayush/notification-system-go/internal/domain"
+	"github.com/zeayush/notification-system-go/internal/platform/clock"
+	"github.com/zeayush/notification-system-go/internal/platform/ids"
+	"github.com/zeayush/notification-system-go/internal/platform/logging"
+	"github.com/zeayush/notification-system-go/internal/platform/pg"
+	"github.com/zeayush/notification-system-go/internal/platform/redisx"
+	"github.com/zeayush/notification-system-go/internal/platform/run"
+	"github.com/zeayush/notification-system-go/internal/queue"
+	"github.com/zeayush/notification-system-go/internal/store/postgres"
+	"github.com/zeayush/notification-system-go/internal/template"
+	"github.com/zeayush/notification-system-go/internal/worker"
+)
+
+// version is set at build time with -ldflags "-X main.version=…".
+var version = "dev"
+
+// shutdownCeiling bounds the drain after SIGTERM (PLAN §24.6 step 7). It
+// must stay under the orchestrator's kill grace period (30s by default).
+const shutdownCeiling = 25 * time.Second
+
+func main() { os.Exit(runWorker()) }
+
+func runWorker() int {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	log := logging.New(os.Stdout, cfg.LogFormat, cfg.LogLevel).With("service", "worker", "version", version)
+	slog.SetDefault(log)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	pool, err := pg.Open(ctx, cfg.PG.Pool("notify-worker"))
+	if err != nil {
+		log.Error("open postgres", logging.Err(err))
+		return 1
+	}
+	defer pool.Close()
+	rdb, err := redisx.Open(ctx, cfg.Redis.Options())
+	if rdb == nil {
+		log.Error("open redis", logging.Err(err))
+		return 1
+	}
+	defer rdb.Close()
+	if err != nil {
+		// Not fatal: every loop retries, and the sweeper rebuilds whatever a
+		// Redis that comes back empty has lost.
+		log.Warn("redis unavailable at start; loops will retry", logging.Err(err))
+	}
+
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	metrics, loops := worker.NewMetrics(reg), run.NewMetrics(reg)
+
+	clk := clock.Real{}
+	st := postgres.New(pool, ids.V7{})
+	q := queue.New(rdb, log)
+	// The reader recreates a missing group by itself (A5); this only saves the
+	// first read the round trip.
+	if err := q.EnsureGroups(ctx); err != nil {
+		log.Warn("create consumer groups", logging.Err(err))
+	}
+
+	senders, err := buildSenders(cfg, providerHTTPClient())
+	if err != nil {
+		log.Error("build senders", logging.Err(err))
+		return 1
+	}
+	builders := buildBuilders(clk)
+	renderer := template.NewRenderer(st)
+	policy := worker.Policy{Base: cfg.Retry.Base, Cap: cfg.Retry.Cap, Rand: rand.Float64}
+
+	g, gctx := errgroup.WithContext(ctx)
+	host, _ := os.Hostname()
+	consumer := host + "-" + strconv.Itoa(os.Getpid())
+	started := 0
+	for _, ch := range domain.DeliverableChannels() {
+		if !cfg.Worker.Has(string(ch)) {
+			continue
+		}
+		proc := worker.NewProcessor(worker.ProcessorDeps{
+			Clock: clk, Renderer: renderer, Builder: builders[ch], Sender: senders[ch], Policy: policy,
+			Meta: worker.NoMeta, SendTimeout: cfg.Worker.SendTimeout, Log: log, Metrics: metrics,
+		})
+		for _, prio := range []domain.Priority{domain.PriorityHigh, domain.PriorityBulk} {
+			size := cfg.Worker.Pools[config.PoolKey{Channel: ch, Priority: prio}]
+			if size == 0 {
+				continue // configured off for this process
+			}
+			p := worker.NewPool(worker.PoolConfig{
+				Channel: ch, Priority: prio, Size: size, Batch: cfg.Worker.ClaimBatch, Block: redisx.XReadBlock,
+				Lease: cfg.Worker.Lease, Skew: cfg.Worker.ClaimSkew,
+				ReclaimEvery: cfg.Worker.ReclaimEvery, ReclaimIdle: cfg.Worker.ReclaimIdle,
+				FlushEvery: cfg.Worker.ResultFlush[prio],
+			}, consumer, st, q, proc, log, metrics)
+			g.Go(func() error { return p.Run(gctx) })
+			started++
+		}
+	}
+	if cfg.Worker.Has(config.RoleMover) {
+		g.Go(func() error {
+			return run.Every(gctx, "mover", cfg.Worker.MoverInterval, log, loops, func(ctx context.Context) error {
+				return q.MoveAllDue(ctx, clk.Now, cfg.Worker.MoverBatch)
+			})
+		})
+		started++
+	}
+	if cfg.Worker.Has(config.RoleSweeper) {
+		sw := worker.NewSweeper(st, q, worker.SweepConfig{
+			LockKey:      postgres.LockSweeper,
+			Interval:     cfg.Sweep.Interval,
+			EnqueueGrace: cfg.Sweep.EnqueueGrace,
+			Horizon:      cfg.Sweep.Horizon,
+			StaleAfter:   cfg.Sweep.StaleAfter,
+			Batch:        cfg.Sweep.Batch,
+			PassBudget:   cfg.Sweep.PassBudget,
+		}, log, metrics, loops)
+		g.Go(func() error { return sw.Run(gctx) })
+		started++
+	}
+	if started == 0 {
+		log.Error("nothing to run: every role is off or every pool is sized 0")
+		return 2
+	}
+
+	ops := opsServer(cfg.MetricsAddr, reg, log)
+	log.Info("worker started", slog.Any("roles", cfg.Worker.Roles), slog.Int("loops", started))
+
+	<-ctx.Done()
+	log.Info("shutting down; draining in-flight sends")
+	// If the drain hangs, exit anyway: anything still SENDING is recovered by
+	// lease expiry and the sweeper (R2).
+	ceiling := time.AfterFunc(shutdownCeiling, func() {
+		log.Error("shutdown ceiling exceeded; exiting without a full drain", slog.Duration("ceiling", shutdownCeiling))
+		os.Exit(1)
+	})
+	defer ceiling.Stop()
+
+	code := 0
+	if err := g.Wait(); err != nil && !errors.Is(err, context.Canceled) {
+		log.Error("worker stopped with an error", logging.Err(err))
+		code = 1
+	}
+	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	_ = ops.Shutdown(shutdown)
+	log.Info("worker stopped")
+	return code
+}
+
+// opsServer serves /metrics and /healthz on addr until shut down.
+func opsServer(addr string, reg *prometheus.Registry, log *slog.Logger) *http.Server {
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{Registry: reg}))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("metrics server failed", logging.Err(err))
+		}
+	}()
+	return srv
+}
