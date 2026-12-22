@@ -15,16 +15,18 @@ import (
 type fakeAdminStore struct {
 	has     bool
 	created [][32]byte
+	scopes  [][]domain.Scope
 	err     error
 }
 
 func (f *fakeAdminStore) HasAdminClient(context.Context) (bool, error) { return f.has, nil }
 
-func (f *fakeAdminStore) CreateClient(_ context.Context, _ string, _ []domain.Scope, h [32]byte) (domain.Client, error) {
+func (f *fakeAdminStore) CreateClient(_ context.Context, _ string, scopes []domain.Scope, h [32]byte) (domain.Client, error) {
 	if f.err != nil {
 		return domain.Client{}, f.err
 	}
 	f.created = append(f.created, h)
+	f.scopes = append(f.scopes, scopes)
 	return domain.Client{}, nil
 }
 
@@ -77,5 +79,28 @@ func TestBootstrapAdmin_LosingARaceIsFine(t *testing.T) {
 	st := &fakeAdminStore{err: domain.ErrConflict}
 	if err := bootstrapAdmin(t.Context(), st, "", &bytes.Buffer{}, discard()); err != nil {
 		t.Fatalf("conflict should be tolerated: %v", err)
+	}
+}
+
+func TestBootstrapDemo(t *testing.T) {
+	t.Parallel()
+	key, hash := apikey.Generate()
+	st := &fakeAdminStore{}
+	if err := bootstrapDemo(t.Context(), st, config.Secret(key), discard()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.created) != 1 || st.created[0] != hash || len(st.scopes[0]) != 1 || st.scopes[0][0] != domain.ScopeDemo {
+		t.Fatalf("created %v with scopes %v", st.created, st.scopes)
+	}
+
+	unset := &fakeAdminStore{}
+	if err := bootstrapDemo(t.Context(), unset, "", discard()); err != nil || len(unset.created) != 0 {
+		t.Fatalf("unset key: err %v, created %d", err, len(unset.created))
+	}
+	if err := bootstrapDemo(t.Context(), &fakeAdminStore{}, "demo", discard()); err == nil {
+		t.Fatal("accepted a malformed DEMO_API_KEY")
+	}
+	if err := bootstrapDemo(t.Context(), &fakeAdminStore{err: domain.ErrConflict}, config.Secret(key), discard()); err != nil {
+		t.Fatalf("an existing demo client should be fine: %v", err)
 	}
 }

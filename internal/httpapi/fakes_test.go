@@ -21,6 +21,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
 	"github.com/zeayush/notification-system-go/internal/platform/ids"
 	"github.com/zeayush/notification-system-go/internal/template"
+	"github.com/zeayush/notification-system-go/internal/tracking"
 )
 
 // fakeAuth is an AuthStore over a fixed set of keys that counts lookups.
@@ -248,10 +249,13 @@ type harness struct {
 	templates     *fakeTemplates
 	dispatch      *fakeDispatch
 	notifications *fakeNotifications
+	receipts      *fakeReceipts
+	signer        *tracking.Signer
 	reg           *prometheus.Registry
 	clock         *clock.Manual
 	sendKey       string
 	adminKey      string
+	demoKey       string
 	sendClient    uuid.UUID
 }
 
@@ -259,20 +263,25 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	sendKey, sendHash := apikey.Generate()
 	adminKey, adminHash := apikey.Generate()
+	demoKey, demoHash := apikey.Generate()
 	sendClient := uuid.Must(uuid.NewV7())
 	h := &harness{
 		auth: &fakeAuth{clients: map[[32]byte]domain.Client{
 			sendHash:  {ID: sendClient, Name: "hotel", Scopes: []domain.Scope{domain.ScopeSend}},
 			adminHash: {ID: uuid.Must(uuid.NewV7()), Name: "admin", Scopes: []domain.Scope{domain.ScopeAdmin}},
+			demoHash:  {ID: uuid.Must(uuid.NewV7()), Name: "demo", Scopes: []domain.Scope{domain.ScopeDemo}},
 		}},
 		users:         newFakeUsers(),
 		templates:     &fakeTemplates{},
 		dispatch:      &fakeDispatch{},
 		notifications: &fakeNotifications{},
+		receipts:      &fakeReceipts{},
+		signer:        testSigner(t),
 		reg:           prometheus.NewRegistry(),
 		clock:         clock.NewManual(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		sendKey:       sendKey,
 		adminKey:      adminKey,
+		demoKey:       demoKey,
 		sendClient:    sendClient,
 	}
 	h.srv = New("127.0.0.1:0", h.deps())
@@ -293,6 +302,8 @@ func (h *harness) deps() Deps {
 		Dispatch:      h.dispatch,
 		Notifications: h.notifications,
 		PingPostgres:  func(context.Context) error { return nil },
+		Receipts:      h.receipts,
+		Signer:        h.signer,
 		Clock:         h.clock,
 		IDs:           &ids.Seq{},
 	}

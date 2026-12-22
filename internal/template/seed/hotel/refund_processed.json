@@ -25,6 +25,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_refund_processed", "refund_amount_paise": "{{.refund_amount_paise}}", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Refund of {{money .refund_amount_paise `Rs. `}} for booking {{.reservation_id}} is processed. It can take 5-7 working days to reach your account.",
       "required_vars": ["refund_amount_paise", "reservation_id"]
     }

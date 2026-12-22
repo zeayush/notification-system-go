@@ -15,6 +15,10 @@ type knob struct {
 	LatencyMS   int     `json:"latency_ms"`   // added before answering
 	ErrorRate   float64 `json:"error_rate"`   // 0–1: share of requests rejected
 	ErrorStatus int     `json:"error_status"` // the rejection's status; 0 means 503
+	// DLRDelayMS is how long after accepting an SMS the fake MSG91 and Twilio
+	// report it delivered. 0 reports at once, usually before the worker has
+	// stored the message ID: the receipt race (PLAN §24.8 E).
+	DLRDelayMS int `json:"dlr_delay_ms"`
 }
 
 func (k knob) validate() error {
@@ -25,18 +29,26 @@ func (k knob) validate() error {
 		return fmt.Errorf("error_rate must be 0–1, got %v", k.ErrorRate)
 	case k.ErrorStatus != 0 && (k.ErrorStatus < 400 || k.ErrorStatus > 599):
 		return fmt.Errorf("error_status must be 400–599, got %d", k.ErrorStatus)
+	case k.DLRDelayMS < 0 || k.DLRDelayMS > 600_000:
+		return fmt.Errorf("dlr_delay_ms must be 0–600000, got %d", k.DLRDelayMS)
 	}
 	return nil
 }
 
-// knobs maps a provider name ("generic", "generic-sms"; later "fcm",
-// "msg91", "twilio", "smtp") to its knob.
+// knobs maps a provider name ("generic", "generic-sms", "smtp", "fcm",
+// "msg91", "twilio") to its knob.
 type knobs struct {
 	mu sync.RWMutex
 	m  map[string]knob
 }
 
 func newKnobs() *knobs { return &knobs{m: map[string]knob{}} }
+
+func (k *knobs) set(name string, v knob) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.m[name] = v
+}
 
 func (k *knobs) get(names ...string) knob {
 	k.mu.RLock()
@@ -91,9 +103,7 @@ func (k *knobs) routes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		k.mu.Lock()
-		k.m[r.PathValue("provider")] = v
-		k.mu.Unlock()
+		k.set(r.PathValue("provider"), v)
 		writeJSON(w, http.StatusOK, v)
 	})
 }

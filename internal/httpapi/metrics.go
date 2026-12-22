@@ -13,6 +13,9 @@ type metrics struct {
 	requests *prometheus.CounterVec
 	duration *prometheus.HistogramVec
 	panics   prometheus.Counter
+	// trackingErrors counts opens, clicks and unsubscribes that couldn't be
+	// recorded. The reader still got the pixel or the redirect.
+	trackingErrors *prometheus.CounterVec
 }
 
 func newMetrics(reg prometheus.Registerer) *metrics {
@@ -31,8 +34,12 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 			Name: "notif_api_panics_total",
 			Help: "Handler panics recovered by the API.",
 		}),
+		trackingErrors: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "notif_tracking_record_errors_total",
+			Help: "Opens, clicks and unsubscribes that failed to record, by kind.",
+		}, []string{"kind"}),
 	}
-	reg.MustRegister(m.requests, m.duration, m.panics)
+	reg.MustRegister(m.requests, m.duration, m.panics, m.trackingErrors)
 	return m
 }
 

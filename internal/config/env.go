@@ -56,6 +56,33 @@ func (r *reader) int(key string, def int) int {
 	return n
 }
 
+// bool accepts true/false (and strconv's 1/0, t/f forms).
+func (r *reader) bool(key string, def bool) bool {
+	v := strings.TrimSpace(r.get(key))
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		r.fail(key, "want true or false, got %q", v)
+		return def
+	}
+	return b
+}
+
+func (r *reader) float(key string, def float64) float64 {
+	v := strings.TrimSpace(r.get(key))
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		r.fail(key, "not a number: %q", v)
+		return def
+	}
+	return f
+}
+
 // dur parses a Go duration. A bare number ("30") is an error, not 30ns:
 // time.ParseDuration requires a unit for anything but "0".
 func (r *reader) dur(key string, def time.Duration) time.Duration {

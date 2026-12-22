@@ -31,6 +31,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_booking_confirmed", "amount_paise": "{{.amount_paise}}", "check_in": "{{.check_in}}", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Booking {{.reservation_id}}{{with .hotel_name}} at {{.}}{{end}} is confirmed. Check-in {{date `2 Jan 2006` .check_in}}. Paid {{money .amount_paise `Rs. `}}. See you soon!",
       "required_vars": ["amount_paise", "check_in", "reservation_id"],
       "optional_vars": ["hotel_name"]

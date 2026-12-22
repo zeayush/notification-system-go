@@ -33,6 +33,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_booking_held", "amount_paise": "{{.amount_paise}}", "hold_expires_at": "{{.hold_expires_at}}", "pay_link": "{{.pay_link}}", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Booking {{.reservation_id}} is on hold. Pay {{money .amount_paise `Rs. `}} by {{date `2 Jan 3:04 PM` .hold_expires_at .user.timezone}} to confirm: {{.pay_link}}",
       "required_vars": ["amount_paise", "hold_expires_at", "pay_link", "reservation_id"]
     }

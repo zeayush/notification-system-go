@@ -5,6 +5,7 @@ go 1.25.0
 // Direct dependencies only; `go mod tidy` adds the indirect ones and go.sum.
 // Each dependency arrives in the change that first needs it (IMPLEMENTATION_PLAN.md, go.mod).
 require (
+	github.com/emersion/go-smtp v0.21.3
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.7.5
 	github.com/nyaruka/phonenumbers v1.4.0
@@ -14,5 +15,8 @@ require (
 	github.com/testcontainers/testcontainers-go v0.40.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.40.0
 	github.com/testcontainers/testcontainers-go/modules/redis v0.40.0
+	golang.org/x/net v0.43.0
+	golang.org/x/oauth2 v0.30.0
 	golang.org/x/sync v0.16.0
+	golang.org/x/time v0.12.0
 )

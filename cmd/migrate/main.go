@@ -3,10 +3,12 @@
 // only after it has completed, so replicas never race migrations and the API
 // needs no DDL privileges.
 //
-//	migrate          apply migrations, bootstrap the admin client, seed templates
-//	migrate keygen   print a fresh API key (for ADMIN_BOOTSTRAP_KEY)
+//	migrate          apply migrations, bootstrap the admin (and demo) client,
+//	                 seed templates
+//	migrate keygen   print a fresh API key (for ADMIN_BOOTSTRAP_KEY or
+//	                 DEMO_API_KEY)
 //
-// Re-running it is safe: applied migrations, an existing admin and templates
+// Re-running it is safe: applied migrations, existing clients and templates
 // with a published version are skipped.
 package main
 
@@ -79,6 +81,10 @@ func run() int {
 		log.Error("bootstrap admin client", logging.Err(err))
 		return 1
 	}
+	if err := bootstrapDemo(ctx, st, cfg.Demo.APIKey, log); err != nil {
+		log.Error("bootstrap demo client", logging.Err(err))
+		return 1
+	}
 
 	if err := seedTemplates(ctx, st, log); err != nil {
 		log.Error("seed templates", logging.Err(err))
@@ -104,10 +110,15 @@ func seedTemplates(ctx context.Context, st *postgres.Store, log *slog.Logger) er
 	return nil
 }
 
+// clientCreator is what bootstrapDemo needs from the store.
+type clientCreator interface {
+	CreateClient(ctx context.Context, name string, scopes []domain.Scope, keyHash [32]byte) (domain.Client, error)
+}
+
 // adminStore is what bootstrapAdmin needs from the store.
 type adminStore interface {
+	clientCreator
 	HasAdminClient(ctx context.Context) (bool, error)
-	CreateClient(ctx context.Context, name string, scopes []domain.Scope, keyHash [32]byte) (domain.Client, error)
 }
 
 // bootstrapAdmin creates the "admin" client if no enabled admin exists. It uses
@@ -145,5 +156,30 @@ func bootstrapAdmin(ctx context.Context, st adminStore, configured config.Secret
 		fmt.Fprintf(out, "\nAdmin API key (shown once; store it now):\n\n  %s\n\n", raw)
 	}
 	log.Info("admin client created", slog.Bool("generated_key", generated))
+	return nil
+}
+
+// bootstrapDemo creates the "demo" client, holding only the demo scope, from
+// DEMO_API_KEY if it is set (PLAN §24.6). The key ships in the demo page, so
+// it is never generated here: the operator chooses it, knowing it is public.
+// To rotate it, disable the old client; a client named "demo" is not
+// replaced.
+func bootstrapDemo(ctx context.Context, st clientCreator, key config.Secret, log *slog.Logger) error {
+	raw := key.Reveal()
+	if raw == "" {
+		return nil
+	}
+	if !apikey.WellFormed(raw) {
+		return errors.New("DEMO_API_KEY is not a valid key; generate one with `migrate keygen`")
+	}
+	_, err := st.CreateClient(ctx, "demo", []domain.Scope{domain.ScopeDemo}, apikey.Hash(raw))
+	switch {
+	case errors.Is(err, domain.ErrConflict):
+		log.Info("demo client exists; nothing to bootstrap")
+		return nil
+	case err != nil:
+		return err
+	}
+	log.Info("demo client created")
 	return nil
 }

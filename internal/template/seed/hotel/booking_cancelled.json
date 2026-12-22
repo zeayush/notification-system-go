@@ -27,6 +27,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_booking_cancelled", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Booking {{.reservation_id}} is cancelled.{{with .refund_amount_paise}} A refund of {{money . `Rs. `}} is on its way to your original payment method.{{end}}",
       "required_vars": ["reservation_id"],
       "optional_vars": ["refund_amount_paise"]

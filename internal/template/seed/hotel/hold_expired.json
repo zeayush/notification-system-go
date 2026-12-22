@@ -26,6 +26,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_hold_expired", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Your hold on booking {{.reservation_id}} expired before payment and the room was released. You have not been charged.",
       "required_vars": ["reservation_id"]
     }

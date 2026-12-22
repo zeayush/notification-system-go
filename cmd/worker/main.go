@@ -1,5 +1,6 @@
-// Command worker runs the delivery pools, the delayed-queue mover and the
-// repair sweeper; WORKER_ROLES chooses which (PLAN §24.13). It is wiring only.
+// Command worker runs the delivery pools, the delayed-queue mover, the repair
+// sweeper and the receipt reconciler; WORKER_ROLES chooses which (PLAN
+// §24.13). It is wiring only.
 package main
 
 import (
@@ -29,9 +30,12 @@ import (
 	"github.com/zeayush/notification-system-go/internal/platform/pg"
 	"github.com/zeayush/notification-system-go/internal/platform/redisx"
 	"github.com/zeayush/notification-system-go/internal/platform/run"
+	"github.com/zeayush/notification-system-go/internal/provider"
 	"github.com/zeayush/notification-system-go/internal/queue"
+	"github.com/zeayush/notification-system-go/internal/receipts"
 	"github.com/zeayush/notification-system-go/internal/store/postgres"
 	"github.com/zeayush/notification-system-go/internal/template"
+	"github.com/zeayush/notification-system-go/internal/tracking"
 	"github.com/zeayush/notification-system-go/internal/worker"
 )
 
@@ -46,6 +50,17 @@ func main() { os.Exit(runWorker()) }
 
 func runWorker() int {
 	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	// Emails and pushes carry signed tracking links; without keys they
+	// can't be built.
+	if err := cfg.Tracking.Require(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	signer, err := tracking.NewSigner(cfg.Tracking.KeyBytes(), cfg.Tracking.ActiveKID)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -87,12 +102,16 @@ func runWorker() int {
 		log.Warn("create consumer groups", logging.Err(err))
 	}
 
-	senders, err := buildSenders(cfg, providerHTTPClient())
+	channels, closeSenders, err := buildChannels(ctx, senderDeps{
+		cfg: cfg, hc: providerHTTPClient(), clock: clk, signer: signer,
+		chaos: q, log: log, m: provider.NewMetrics(reg),
+	})
 	if err != nil {
 		log.Error("build senders", logging.Err(err))
 		return 1
 	}
-	builders := buildBuilders(clk)
+	// Deferred, so it runs after g.Wait below: no send is in flight by then.
+	defer closeSenders()
 	renderer := template.NewRenderer(st)
 	policy := worker.Policy{Base: cfg.Retry.Base, Cap: cfg.Retry.Cap, Rand: rand.Float64}
 
@@ -104,9 +123,10 @@ func runWorker() int {
 		if !cfg.Worker.Has(string(ch)) {
 			continue
 		}
+		cd := channels[ch]
 		proc := worker.NewProcessor(worker.ProcessorDeps{
-			Clock: clk, Renderer: renderer, Builder: builders[ch], Sender: senders[ch], Policy: policy,
-			Meta: worker.NoMeta, SendTimeout: cfg.Worker.SendTimeout, Log: log, Metrics: metrics,
+			Clock: clk, Renderer: renderer, Builder: cd.builder, Sender: cd.sender, Policy: policy,
+			Meta: cd.meta, SendTimeout: cfg.Worker.SendTimeout, Log: log, Metrics: metrics,
 		})
 		for _, prio := range []domain.Priority{domain.PriorityHigh, domain.PriorityBulk} {
 			size := cfg.Worker.Pools[config.PoolKey{Channel: ch, Priority: prio}]
@@ -142,6 +162,13 @@ func runWorker() int {
 			PassBudget:   cfg.Sweep.PassBudget,
 		}, log, metrics, loops)
 		g.Go(func() error { return sw.Run(gctx) })
+		started++
+	}
+	if cfg.Worker.Has(config.RoleReconciler) {
+		rc := receipts.NewReconciler(st, receipts.ReconcilerConfig{
+			Every: cfg.Receipts.ReconcileEvery, Batch: cfg.Receipts.ReconcileBatch, MaxAge: cfg.Receipts.MaxAge,
+		}, log, loops, reg)
+		g.Go(func() error { return rc.Run(gctx) })
 		started++
 	}
 	if started == 0 {

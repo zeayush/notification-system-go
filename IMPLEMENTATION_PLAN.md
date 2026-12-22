@@ -591,7 +591,7 @@ require (
 )
 ```
 
-Add the rest **on the day that first needs them**, so every dependency arrives in a PR that justifies it: `x/oauth2` (Day 6), `go-mail` and `x/net/html` (Day 5), `nyaruka/phonenumbers` (`internal/phone/phone.go`), `x/time/rate` (Day 7), `emersion/go-smtp` (`cmd/sink/`).
+Add the rest **on the day that first needs them**, so every dependency arrives in a PR that justifies it: `x/oauth2` (Day 6), `x/net/html` (Day 5; the email channel uses the standard library's `net/smtp` instead of `go-mail`, see `internal/channel/email/mime.go`), `nyaruka/phonenumbers` (`internal/phone/phone.go`), `x/time/rate` (Day 7), `emersion/go-smtp` (`cmd/sink/`).
 
 **Gotchas:** run `go mod tidy` in CI and fail if it changes anything. That catches a missing or unused dependency.
 
@@ -3562,6 +3562,8 @@ Also add `worker.BaseBuilder` (in `worker/basebuilder.go`): the channel-agnostic
 
 **Built:** Day 5
 
+**Deviation from PLAN §11.2 (as built):** no `go-mail`. The pool drives `net/smtp` itself (MAIL, RCPT, DATA), so every reply's stage is known exactly and `errors.go` classifies `*textproto.Error` by code and RFC 3463 enhanced status, with no dependence on a library's error fields. MIME is written with `mime/multipart` and `mime/quotedprintable` (`buildMessage`), deterministic under test. A `5xx` on `RCPT` suppresses the address only for an addressing status (`5.1.x`, or `550/551/553` without an enhanced code): a policy rejection such as `5.7.1 relay denied` is `Permanent`, so a relay misconfiguration can't suppress recipients. The sketches below show the original go-mail shapes.
+
 **Purpose:** build the MIME message (PLAN §11.2).
 
 ```go
@@ -3845,6 +3847,8 @@ The body is PLAN §24.5's sketch. Metric `notif_failovers_total{from,to}`; the `
 
 **Tests:** primary ok → secondary not called; primary retryable → secondary result with `FailoverFrom`; primary permanent → secondary not called; both retryable → joined error classifies as retryable (pins the `internal/provider/errors.go` gotcha); primary `*OpenError` → secondary called.
 
+**Deviation (as built):** a template with no `provider_params.msg91.template_id` can't go through MSG91 at all. That's neither "the provider is struggling" nor "the message is bad". MSG91 returns a `Permanent` error wrapping `provider.ErrUnsupported`; the failover tries the secondary on it, and only the secondary's verdict counts. The breaker counts it as an answer. The seed SMS templates now carry `msg91` params with placeholder template IDs (`hotel_<key>`): replace them with your DLT-registered IDs before using real MSG91. The provider list the chaos switch accepts is `config.ProviderNames()`, which a test in `cmd/worker` checks against the senders' names.
+
 ### `internal/channel/sms/builder.go`
 
 **Built:** Day 7
@@ -4037,6 +4041,8 @@ Status mapping: `queued`, `sending`, `sent` → event only; `delivered` → `DEL
 
 **Tests:** Twilio's documented example (URL, params, token, expected signature) as a fixture; a changed param → false; a reordered form still verifies (params are sorted).
 
+**Deviation (as built):** the test computes the expected signature by spelling out the concatenation, not from Twilio's documented example, which was written without the docs at hand: add that fixture when verifying against them. `TwilioSignature` is exported so the sink signs its fake callbacks with it. `TWILIO_AUTH_TOKEN` has no default, and the API serves `/webhooks/twilio/status` only when it is set (likewise `/webhooks/msg91/{secret}` with `MSG91_WEBHOOK_SECRET`): a well-known default token would let anyone forge callbacks. The MSG91 DLR shape (`[{requestId, report: [{number, status, desc}]}]`, as JSON or a form field `data`) is the sink's; check it against MSG91's docs before relying on it.
+
 ### `internal/receipts/reconciler.go`
 
 **Built:** Day 7
@@ -4062,6 +4068,8 @@ SELECT id, delivery_id, provider, provider_msg_id, event, received_at
 For each row: advance by delivery ID or by `(provider, msg id)` **without** appending another event (it was appended when the receipt arrived); `Moved` or `NotAhead` → delete the row; `NotYetSent` or `NotFound` → `attempts = attempts + 1`; older than `MaxAge` → delete and count `notif_receipts_dropped_total{provider}`.
 
 **Tests:** integration: park a DLR for an unknown message ID, then write `SENT` with that `provider_msg_id`, run a pass → `DELIVERED`, row deleted, exactly one `delivered` event; an old unmatched receipt is dropped and counted; two reconcilers in parallel don't process the same row (`SKIP LOCKED`).
+
+**Deviation (as built):** "without appending another event" holds only for receipts whose delivery was found when they arrived (`NotYetSent`). A DLR that matched nothing (`NotFound`) recorded no event, because there was no delivery to attach it to. So a parked receipt carries `recorded` (`domain.PendingReceipt.EventRecorded`), and the reconciler records the event when it first finds the delivery. Intermediate DLR states (queued, sent, submitted) are ignored rather than stored as events: no event type fits them, and they move nothing.
 
 ## `internal/httpapi/`: the HTTP layer
 
@@ -4317,6 +4325,8 @@ docker compose exec redis redis-cli XLEN q:email:high      # 1
 
 **Tests:** valid receipt → 204 + service called; `rt` for a different delivery → 400; CORS preflight returns the right headers; a disallowed origin gets no CORS headers.
 
+**Deviation (as built):** the body is `{rt, event}`. The signed `rt` already names the delivery, so a separate `delivery_id` could only disagree with it. There's no CORS either: the demo page is served by the API itself (`/demo/`), so its calls are same-origin. Add CORS only if a page on another origin ever needs to post receipts.
+
 #### Day 7: SMS delivery-report webhooks
 
 | Route | Notes |
@@ -4333,6 +4343,8 @@ docker compose exec redis redis-cli XLEN q:email:high      # 1
 - `GET /demo` → renders `index.html` with `html/template`, injecting the Firebase config, VAPID key and demo key from config.
 - `GET /firebase-messaging-sw.js` → the service worker with `Content-Type: text/javascript` and `Service-Worker-Allowed: /`, with the Firebase config injected the same way.
 - Both disabled (404) unless `DEMO_ENABLED=true`, so production-like runs don't expose a page with a key in it.
+
+**Deviation (as built):** everything lives under `/demo/`: `/demo/` (the page), `/demo/app.js`, `/demo/sw.js` and `/demo/config.js`. The service worker's scope is `/demo/`, which covers the page, so nothing is registered at the site root. The config is one generated script (`self.NOTIFY_DEMO = {…}`, built with `json.Marshal`) that both the page and the worker load (`importScripts`), instead of templating it into two files. `cmd/api` passes `web.Demo()` in as an `fs.FS`, so `httpapi` doesn't import `web`. The demo key may register devices only for user IDs starting `demo_` (`domain.DemoUserPrefix`). Without that, a public key could attach a stranger's browser to a real guest.
 
 **Done-when check for Day 6:**
 
@@ -4723,6 +4735,8 @@ func (c *Client) RegisterDevice(ctx context.Context, userID string, d Device) er
 - Registering a device needs an API key, and anything in the page is public. Create a **separate** API client with a `demo` scope that can only call `POST /v1/users/{id}/devices`, and add that scope to the auth middleware (`internal/httpapi/auth.go`). Never embed the admin or hotel key.
 - Web push requires HTTPS (or `localhost`). On the phone, open the page through the `cloudflared` tunnel URL, and set `PUBLIC_URL` to the same URL so the click and receipt links work.
 - The service worker must be served from the site root scope (`/firebase-messaging-sw.js`), not from `/demo/`, or it can't control the page. Route it explicitly in 6.7.
+
+**Deviation (as built):** the worker is `web/demo/sw.js` at `/demo/sw.js` with scope `/demo/`, and the page is `/demo/`, so the worker controls it (see `internal/httpapi/demo.go`). Web devices get **data-only** FCM messages (title and body in `data`), so the Firebase SDK never shows a notification by itself. Every push goes through `onBackgroundMessage` (page in the background) or `onMessage` in `app.js` (page focused), which show it and post `delivered`. A tap reaches `notificationclick` either way.
 
 ## `deploy/`
 

@@ -2,15 +2,24 @@
 // (PLAN §3): it accepts messages, records them in a ledger, and fails on
 // demand through knobs.
 //
-// Day 4 serves the generic endpoint of the sink sender; the FCM, MSG91,
-// Twilio and SMTP fakes arrive with their channels (Days 5–7).
+// It serves the generic endpoint of the sink sender, an SMTP server for the
+// email channel (smtp.go), FCM's send endpoint for push (fcm.go), and MSG91's
+// and Twilio's for SMS (sms.go), which report delivery back to the API.
 //
+//	SMTP on -smtp-addr          ledger by Message-ID; "bounce*" recipients → 550
 //	POST /generic/{channel}     a provider.Message as JSON → {"id": "sink-…"}
+//	POST /v1/projects/{p}/messages:send
+//	                            FCM v1; ledger by delivery_id:token; "dead*" → UNREGISTERED
+//	POST /api/v5/flow           MSG91; ledger by the "ref" variable; DLR to -msg91-dlr-url
+//	POST /2010-04-01/Accounts/{sid}/Messages.json
+//	                            Twilio; ledger by StatusCallback's d; signed callback
+//	GET  /smtp/messages/{id}    the decoded email for a delivery ID
+//	GET  /fcm/messages/{id}     the FCM messages for a delivery ID
 //	GET  /ledger/summary        {received, unique, duplicates}
 //	GET  /ledger/export         CSV delivery_id,count
 //	POST /ledger/reset
 //	GET  /knobs                 every knob
-//	POST /knobs/{provider}      {latency_ms, error_rate, error_status}
+//	POST /knobs/{provider}      {latency_ms, error_rate, error_status, dlr_delay_ms}
 //	GET  /healthz
 package main
 
@@ -24,18 +33,29 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/emersion/go-smtp"
 )
 
 func main() {
 	addr := flag.String("addr", ":8090", "HTTP listen address")
+	smtpAddr := flag.String("smtp-addr", ":2525", `SMTP listen address ("" disables it)`)
+	msg91DLR := flag.String("msg91-dlr-url", "", `where MSG91 delivery reports go: the API's /webhooks/msg91/{secret} ("" sends none)`)
+	twilioToken := flag.String("twilio-token", "sink", "Twilio auth token that signs status callbacks (TWILIO_AUTH_TOKEN)")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil)).With("service", "sink")
 
 	mux := http.NewServeMux()
-	l, k := newLedger(), newKnobs()
+	l, k, mb := newLedger(), newKnobs(), newMailbox()
 	l.routes(mux)
 	k.routes(mux)
+	mb.routes(mux)
 	genericRoutes(mux, l, k)
+	fcmRoutes(mux, l, k, newFCMBox())
+	(&smsFakes{
+		l: l, k: k, log: log, hc: &http.Client{Timeout: dlrTimeout},
+		msg91DLRURL: *msg91DLR, twilioToken: *twilioToken,
+	}).routes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 
 	srv := &http.Server{
@@ -49,6 +69,19 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+
+	if *smtpAddr != "" {
+		smtpSrv := newSMTPServer(*smtpAddr, l, k, mb)
+		go func() { // owned: ends when smtpSrv is closed below, or on a listen error
+			log.Info("smtp listening", slog.String("addr", *smtpAddr))
+			if err := smtpSrv.ListenAndServe(); err != nil && !errors.Is(err, smtp.ErrServerClosed) {
+				log.Error("smtp server failed", slog.String("err", err.Error()))
+				stop()
+			}
+		}()
+		defer func() { _ = smtpSrv.Close() }()
+	}
+
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

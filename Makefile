@@ -34,6 +34,10 @@ migrate: ## Apply migrations and bootstrap the admin key against $$DATABASE_URL
 key: ## Print a fresh API key (use it as ADMIN_BOOTSTRAP_KEY)
 	@go run ./cmd/migrate keygen
 
+.PHONY: tracking-key
+tracking-key: ## Print a fresh tracking key entry (use it as TRACKING_KEYS)
+	@printf '1:%s\n' "$$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+
 .PHONY: run-api
 run-api: ## Run the API with .env loaded
 	go run ./cmd/api
@@ -43,8 +47,8 @@ run-worker: ## Run the worker (pools, mover, sweeper) with .env loaded
 	go run ./cmd/worker
 
 .PHONY: run-sink
-run-sink: ## Run the fake provider on :8090 (SINK_URL's default)
-	go run ./cmd/sink -addr :8090
+run-sink: ## Run the fake provider: HTTP on :8090 (SINK_URL's default), SMTP on :2525
+	go run ./cmd/sink -addr :8090 -smtp-addr :2525
 
 .PHONY: build
 build: ## Compile every package

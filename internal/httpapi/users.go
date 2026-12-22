@@ -240,6 +240,10 @@ func (h *handlers) registerDevice(w http.ResponseWriter, r *http.Request) {
 		h.errs.write(w, r, err)
 		return
 	}
+	if err := demoMayRegister(r.Context(), id); err != nil {
+		h.errs.write(w, r, err)
+		return
+	}
 	d, err := req.toDevice(id)
 	if err != nil {
 		h.errs.write(w, r, err)

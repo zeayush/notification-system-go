@@ -28,6 +28,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_hold_expiring", "hold_expires_at": "{{.hold_expires_at}}", "pay_link": "{{.pay_link}}", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Your hold on booking {{.reservation_id}} ends at {{date `3:04 PM` .hold_expires_at .user.timezone}}. Pay now to keep it: {{.pay_link}}",
       "required_vars": ["hold_expires_at", "pay_link", "reservation_id"]
     }

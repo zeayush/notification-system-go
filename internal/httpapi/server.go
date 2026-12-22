@@ -16,6 +16,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
 	"github.com/zeayush/notification-system-go/internal/platform/ids"
+	"github.com/zeayush/notification-system-go/internal/tracking"
 )
 
 // Server timeouts (A17). Without ReadHeaderTimeout a client that sends headers
@@ -44,6 +45,22 @@ type Deps struct {
 	PingPostgres PingFunc // required for /readyz
 	PingRedis    PingFunc // optional: Redis down means degraded, not unready
 
+	// Receipts enables the tracking routes (/t/o, /t/c, /u,
+	// /v1/receipts/push); Signer is then required to verify their tokens.
+	Receipts Receipts
+	Signer   *tracking.Signer
+
+	// Demo, if set, serves the web push demo page (/demo); see demo.go.
+	Demo *Demo
+
+	// Webhooks, if its Receipts is set, serves the SMS delivery-report
+	// webhooks (/webhooks/...); see receipts.go.
+	Webhooks Webhooks
+
+	// Chaos, if set, serves /admin/chaos for ChaosProviders.
+	Chaos          ChaosAdmin
+	ChaosProviders []string
+
 	// RequestTimeout is the per-request context deadline (default 5s).
 	RequestTimeout time.Duration
 	// PhoneRegion parses numbers without a country code (default "IN").
@@ -65,6 +82,9 @@ func New(addr string, d Deps) *Server {
 	if d.Log == nil || d.Auth == nil || d.Users == nil || d.Templates == nil || d.Dispatch == nil ||
 		d.Notifications == nil || d.PingPostgres == nil {
 		panic("httpapi.New: missing required dependency")
+	}
+	if d.Receipts != nil && d.Signer == nil {
+		panic("httpapi.New: Receipts without a Signer")
 	}
 	if d.Registry == nil {
 		d.Registry = prometheus.NewRegistry()
@@ -123,6 +143,11 @@ func (s *Server) routes(d Deps) http.Handler {
 	send := func(fn http.HandlerFunc) http.Handler {
 		return route(bodyLimit(maxBodyBytes)(auth.require(domain.ScopeSend)(fn)))
 	}
+	// sendOrDemo admits the demo page's public key too; the handler limits
+	// what it may do (registerDevice: demo_ users only).
+	sendOrDemo := func(fn http.HandlerFunc) http.Handler {
+		return route(bodyLimit(maxBodyBytes)(auth.require(domain.ScopeSend, domain.ScopeDemo)(fn)))
+	}
 	admin := func(fn http.HandlerFunc) http.Handler {
 		return route(bodyLimit(maxTemplateBodyBytes)(auth.require(domain.ScopeAdmin)(fn)))
 	}
@@ -135,7 +160,7 @@ func (s *Server) routes(d Deps) http.Handler {
 	mux.Handle("PUT /v1/users/{id}", send(h.putUser))
 	mux.Handle("GET /v1/users/{id}", send(h.getUser))
 	mux.Handle("DELETE /v1/users/{id}", send(h.deleteUser))
-	mux.Handle("POST /v1/users/{id}/devices", send(h.registerDevice))
+	mux.Handle("POST /v1/users/{id}/devices", sendOrDemo(h.registerDevice))
 	mux.Handle("DELETE /v1/users/{id}/devices/{token}", send(h.removeDevice))
 	mux.Handle("GET /v1/users/{id}/preferences", send(h.getPreferences))
 	mux.Handle("PUT /v1/users/{id}/preferences", send(h.putPreferences))
@@ -149,6 +174,41 @@ func (s *Server) routes(d Deps) http.Handler {
 	mux.Handle("POST /v1/templates/{key}/versions", admin(h.createVersion))
 	mux.Handle("POST /v1/templates/{key}/publish", admin(h.publishTemplate))
 	mux.Handle("POST /v1/templates/{key}/preview", admin(h.previewTemplate))
+
+	// Tracking (PLAN §14): unauthenticated, the signed token is the credential.
+	if d.Receipts != nil {
+		t := &tracker{signer: d.Signer, receipts: d.Receipts, log: d.Log, m: m, errs: e}
+		tracked := func(fn http.HandlerFunc) http.Handler {
+			return route(bodyLimit(maxTrackingBodyBytes)(fn))
+		}
+		mux.Handle("GET /t/o/{file}", tracked(t.openPixel))
+		mux.Handle("GET /t/c/{token}", tracked(t.click))
+		mux.Handle("GET /u/{token}", tracked(t.unsubscribePage))
+		mux.Handle("POST /u/{token}", tracked(t.unsubscribe))
+		mux.Handle("POST /v1/receipts/push", tracked(t.pushReceipt))
+	}
+
+	if d.Demo != nil {
+		d.Demo.register(mux, public)
+	}
+
+	// SMS delivery reports (PLAN §14): authenticated by a path secret
+	// (MSG91) or a request signature (Twilio), not an API key.
+	if wh := d.Webhooks; wh.Receipts != nil {
+		w := &webhooks{cfg: wh, errs: e, log: d.Log}
+		if wh.MSG91Secret != "" {
+			mux.Handle("POST /webhooks/msg91/{secret}", public(w.msg91))
+		}
+		if wh.TwilioAuthToken != "" {
+			mux.Handle("POST /webhooks/twilio/status", public(w.twilio))
+		}
+	}
+
+	if d.Chaos != nil {
+		c := &chaosAdmin{chaos: d.Chaos, providers: d.ChaosProviders, errs: e}
+		mux.Handle("GET /admin/chaos", admin(c.list))
+		mux.Handle("POST /admin/chaos/{provider}", admin(c.set))
+	}
 
 	// Outermost first: observe → recover → timeout → mux. Body limits are per
 	// route group (above); a request no route matches never has its body read.

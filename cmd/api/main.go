@@ -23,6 +23,7 @@ import (
 
 	"github.com/zeayush/notification-system-go/internal/config"
 	"github.com/zeayush/notification-system-go/internal/dispatch"
+	"github.com/zeayush/notification-system-go/internal/domain"
 	"github.com/zeayush/notification-system-go/internal/httpapi"
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
 	"github.com/zeayush/notification-system-go/internal/platform/ids"
@@ -30,8 +31,11 @@ import (
 	"github.com/zeayush/notification-system-go/internal/platform/pg"
 	"github.com/zeayush/notification-system-go/internal/platform/redisx"
 	"github.com/zeayush/notification-system-go/internal/queue"
+	"github.com/zeayush/notification-system-go/internal/receipts"
 	"github.com/zeayush/notification-system-go/internal/store/postgres"
 	"github.com/zeayush/notification-system-go/internal/template"
+	"github.com/zeayush/notification-system-go/internal/tracking"
+	"github.com/zeayush/notification-system-go/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=…".
@@ -48,6 +52,16 @@ func main() {
 // deferred cleanups (pool.Close, stop) actually run.
 func run() int {
 	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	// The tracking routes verify signed tokens; without keys they can't.
+	if err := cfg.Tracking.Require(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	signer, err := tracking.NewSigner(cfg.Tracking.KeyBytes(), cfg.Tracking.ActiveKID)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
@@ -91,7 +105,8 @@ func run() int {
 	})
 	// The API only writes to streams (XADD creates them); the workers create
 	// the consumer groups.
-	sender := dispatch.New(runTx, st, queue.New(rdb, log), template.NewCatalog(st, clock.Real{}),
+	q := queue.New(rdb, log)
+	sender := dispatch.New(runTx, st, q, template.NewCatalog(st, clock.Real{}),
 		clock.Real{}, ids.V7{}, log, dispatch.NewMetrics(reg), dispatch.Config{
 			Horizon:     cfg.Sweep.Horizon,
 			MaxAttempts: cfg.Retry.MaxAttempts,
@@ -99,6 +114,13 @@ func run() int {
 			PhoneRegion: cfg.PhoneDefaultRegion,
 			Encode:      httpapi.EncodeAccepted,
 		})
+
+	rcpt := receipts.New(st, clock.Real{}, log, receipts.NewMetrics(reg))
+	demo, err := demoPage(cfg.Demo)
+	if err != nil {
+		log.Error("demo page", logging.Err(err))
+		return 1
+	}
 
 	srv := httpapi.New(cfg.HTTPAddr, httpapi.Deps{
 		Log:            log,
@@ -110,6 +132,17 @@ func run() int {
 		Notifications:  st,
 		PingPostgres:   st.Ping,
 		PingRedis:      func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
+		Receipts:       rcpt,
+		Signer:         signer,
+		Demo:           demo,
+		Webhooks: httpapi.Webhooks{
+			Receipts:        rcpt,
+			MSG91Secret:     cfg.SMS.MSG91.WebhookSecret.Reveal(),
+			TwilioAuthToken: cfg.SMS.Twilio.AuthToken.Reveal(),
+			PublicURL:       cfg.PublicURL,
+		},
+		Chaos:          q,
+		ChaosProviders: config.ProviderNames(),
 		RequestTimeout: cfg.RequestTimeout,
 		PhoneRegion:    cfg.PhoneDefaultRegion,
 		Clock:          clock.Real{},
@@ -151,4 +184,27 @@ func healthcheck(addr string) int {
 		return 1
 	}
 	return 0
+}
+
+// demoPage returns the web push demo, or nil (no /demo routes) when it is
+// off.
+func demoPage(c config.DemoConfig) (*httpapi.Demo, error) {
+	if !c.Enabled {
+		return nil, nil // nil Deps.Demo: the routes aren't registered
+	}
+	d, err := httpapi.NewDemo(web.Demo(), httpapi.DemoConfig{
+		Firebase: httpapi.FirebaseWebConfig{
+			APIKey:            c.Firebase.APIKey,
+			ProjectID:         c.Firebase.ProjectID,
+			MessagingSenderID: c.Firebase.MessagingSenderID,
+			AppID:             c.Firebase.AppID,
+		},
+		VAPIDKey:   c.Firebase.VAPIDKey,
+		APIKey:     c.APIKey.Reveal(), // public by design: it holds only the demo scope
+		UserPrefix: domain.DemoUserPrefix,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("demo page: %w", err)
+	}
+	return d, nil
 }

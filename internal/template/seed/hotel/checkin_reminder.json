@@ -29,6 +29,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_checkin_reminder", "check_in": "{{.check_in}}", "reservation_id": "{{.reservation_id}}"}},
       "body_text": "Reminder: check-in for booking {{.reservation_id}} is on {{date `2 Jan` .check_in}}{{with .checkin_time}} from {{.}}{{end}}. Please bring a photo ID.",
       "required_vars": ["check_in", "reservation_id"],
       "optional_vars": ["checkin_time"]

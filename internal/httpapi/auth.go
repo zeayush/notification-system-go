@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,9 +45,13 @@ func newAuthenticator(store AuthStore, clk clock.Clock, errs *errorWriter) *auth
 	return &authenticator{store: store, clock: clk, errs: errs, cache: map[[32]byte]cacheEntry{}}
 }
 
-// require returns middleware that admits only clients holding scope. A missing,
-// malformed, unknown or disabled key is 401; a missing scope is 403.
-func (a *authenticator) require(scope domain.Scope) middleware {
+// require returns middleware that admits only clients holding one of scopes.
+// A missing, malformed, unknown or disabled key is 401; a missing scope is
+// 403.
+func (a *authenticator) require(scopes ...domain.Scope) middleware {
+	if len(scopes) == 0 {
+		panic("require: no scope")
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			c, err := a.authenticate(r)
@@ -57,7 +62,7 @@ func (a *authenticator) require(scope domain.Scope) middleware {
 			if info := infoFrom(r.Context()); info != nil {
 				info.client = c.Name
 			}
-			if !c.HasScope(scope) {
+			if !slices.ContainsFunc(scopes, c.HasScope) {
 				a.errs.write(w, r, domain.ErrForbidden)
 				return
 			}

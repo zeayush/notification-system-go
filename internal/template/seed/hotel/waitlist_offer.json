@@ -31,6 +31,7 @@
     {
       "channel": "sms",
       "locale": "en",
+      "provider_params": {"msg91": {"template_id": "hotel_waitlist_offer", "check_in": "{{.check_in}}", "check_out": "{{.check_out}}", "offer_expires_at": "{{.offer_expires_at}}", "offer_link": "{{.offer_link}}"}},
       "body_text": "A room opened up for {{date `2 Jan` .check_in}} - {{date `2 Jan` .check_out}}. Book by {{date `2 Jan 3:04 PM` .offer_expires_at .user.timezone}}: {{.offer_link}}",
       "required_vars": ["check_in", "check_out", "offer_expires_at", "offer_link"]
     }

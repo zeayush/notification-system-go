@@ -13,7 +13,15 @@ type Scope string
 const (
 	ScopeSend  Scope = "send"
 	ScopeAdmin Scope = "admin"
+	// ScopeDemo is for the web push demo page, whose key is public: it can
+	// only register devices, and only for users whose ID has DemoUserPrefix.
+	ScopeDemo Scope = "demo"
 )
+
+// DemoUserPrefix marks the user IDs a demo-scoped key may register devices
+// for. A public key that could attach a device to any user would let anyone
+// receive that user's notifications.
+const DemoUserPrefix = "demo_"
 
 // Client is an API caller, authenticated by an API key.
 type Client struct {

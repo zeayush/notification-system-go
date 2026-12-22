@@ -80,8 +80,14 @@ func InvalidAddress(code string, err error) error {
 	return &Error{Kind: KindInvalidAddress, Code: code, Err: err}
 }
 
-// OpenError is returned by the circuit breaker (Day 7) without calling the
-// provider: it is open for Remaining.
+// ErrUnsupported marks a Permanent error meaning "this provider can't send
+// this message", not "this message is bad": MSG91 without a registered
+// template for it. A failover tries its secondary on it; the breaker counts
+// it as an answer.
+var ErrUnsupported = errors.New("the provider can't send this message")
+
+// OpenError is returned by the circuit breaker without calling the provider:
+// it is open for Remaining.
 type OpenError struct {
 	Provider  string
 	Remaining time.Duration
@@ -157,6 +163,10 @@ func FromHTTP(status int, header http.Header, body []byte) error {
 		return Permanent(code, cause)
 	}
 }
+
+// RetryAfter is the response's Retry-After as a delay, capped at an hour, or
+// 0 if absent or unparsable. For senders that build their own errors.
+func RetryAfter(h http.Header) time.Duration { return retryAfter(h, time.Now()) }
 
 // retryAfter parses a Retry-After header: delay-seconds or an HTTP date.
 // Anything unparsable is ignored (0), and the result is capped.

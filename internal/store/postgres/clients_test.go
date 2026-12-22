@@ -54,6 +54,16 @@ func TestClients_UnknownScopeIsRejectedByTheSchema(t *testing.T) {
 	}
 }
 
+func TestClients_DemoScopeIsAccepted(t *testing.T) {
+	t.Parallel()
+	st, _ := newStore(t)
+	_, h := apikey.Generate()
+	c, err := st.CreateClient(t.Context(), "demo", []domain.Scope{domain.ScopeDemo}, h)
+	if err != nil || !c.HasScope(domain.ScopeDemo) || c.HasScope(domain.ScopeSend) {
+		t.Fatalf("demo client %+v, %v", c, err)
+	}
+}
+
 func TestClients_HasAdminAndDisable(t *testing.T) {
 	t.Parallel()
 	st, _ := newStore(t)
