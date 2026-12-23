@@ -50,6 +50,11 @@ func TestDecide(t *testing.T) {
 	p := Policy{Base: 2 * time.Second, Cap: 10 * time.Minute, Rand: half}
 	push := claimedOn(domain.ChannelPush, 1, 5)
 	push.Devices = []domain.Device{{ID: uuid.Must(uuid.NewV7()), Token: "dead"}, {ID: uuid.Must(uuid.NewV7()), Token: "live"}}
+	// Backoff for attempt 3 is 4s (0.5 × 2s·2²): one OTP expires before the
+	// retry would run, the other after it.
+	otpSoon, otpLater := claimedOn(domain.ChannelSMS, 3, 4), claimedOn(domain.ChannelSMS, 3, 4)
+	soon, later := t0.Add(3*time.Second), t0.Add(5*time.Second)
+	otpSoon.ExpiresAt, otpLater.ExpiresAt = &soon, &later
 	deadDevice := []provider.DeviceResult{{Token: "dead", Err: provider.InvalidAddress("UNREGISTERED", nil)}, {Token: "live"}}
 
 	tests := []struct {
@@ -100,6 +105,16 @@ func TestDecide(t *testing.T) {
 			name: "unclassified error is retryable", d: claimedOn(domain.ChannelEmail, 1, 5), err: errors.New("boom"),
 			next:    domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
 			lastErr: "boom", retryAt: t0.Add(time.Second),
+		},
+		{
+			name: "retry would run past expiry", d: otpSoon, err: provider.Retryable("http_503", 0, nil),
+			next: domain.StatusExpired, events: []domain.EventType{domain.EventAttemptFailed, domain.EventExpired},
+			lastErr: "http_503",
+		},
+		{
+			name: "retry runs before expiry", d: otpLater, err: provider.Retryable("http_503", 0, nil),
+			next:    domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
+			lastErr: "http_503", retryAt: t0.Add(4 * time.Second),
 		},
 		{
 			name: "retryable at max attempts", d: claimedOn(domain.ChannelEmail, 5, 5), err: provider.Retryable("http_503", 0, nil),

@@ -95,20 +95,37 @@ func (s *Store) ExpireLeases(ctx context.Context, limit int) ([]domain.QueuedRef
 	return s.queued(ctx, "expire leases", expireLeasesSQL, limit)
 }
 
-// R3. Index: deliveries_active.
+// R3. Index: deliveries_active; the join is by notifications_pkey. A row
+// whose notification has already expired (the sweeper was down past it) goes
+// straight to EXPIRED, with its event, and is not returned.
 const promoteScheduledSQL = `
-UPDATE deliveries d
-   SET status = 'PENDING', enqueued_at = NULL, updated_at = now()
- WHERE d.id IN (SELECT id FROM deliveries
-                 WHERE status = 'SCHEDULED' AND next_attempt_at < now() + $1::float8 * interval '1 second'
-                 ORDER BY next_attempt_at, id
-                 LIMIT $2
-                 FOR UPDATE SKIP LOCKED)
-RETURNING ` + queuedCols
+WITH due AS (
+  SELECT d.id, coalesce(n.expires_at < now(), false) AS expired
+    FROM deliveries d
+    JOIN notifications n ON n.id = d.notification_id
+   WHERE d.status = 'SCHEDULED' AND d.next_attempt_at < now() + $1::float8 * interval '1 second'
+   ORDER BY d.next_attempt_at, d.id
+   LIMIT $2
+   FOR UPDATE OF d SKIP LOCKED
+), moved AS (
+  UPDATE deliveries d
+     SET status = CASE WHEN due.expired THEN 'EXPIRED' ELSE 'PENDING' END,
+         enqueued_at = NULL, updated_at = now()
+    FROM due
+   WHERE d.id = due.id
+  RETURNING d.id, d.channel, d.priority, d.status, d.next_attempt_at, d.next_attempt_at <= now() AS due_now
+), ev AS (
+  INSERT INTO delivery_events (delivery_id, type, meta)
+  SELECT id, 'expired', '{"reason":"expired_before_send"}'::jsonb FROM moved WHERE status = 'EXPIRED'
+)
+SELECT id, channel, priority, status, next_attempt_at, due_now FROM moved WHERE status = 'PENDING'`
 
 // PromoteScheduled (R3) moves SCHEDULED rows whose send time is within the
 // horizon to PENDING and returns them, for the delayed set. next_attempt_at
-// is unchanged: the claim still won't take them early (A2).
+// is unchanged: the claim still won't take them early (A2). Rows whose
+// notification expired meanwhile become EXPIRED instead; they use up part of
+// limit, so a page can come back short with more to do (the next pass gets
+// them).
 func (s *Store) PromoteScheduled(ctx context.Context, horizon time.Duration, limit int) ([]domain.QueuedRef, error) {
 	return s.queued(ctx, "promote scheduled", promoteScheduledSQL, horizon.Seconds(), limit)
 }

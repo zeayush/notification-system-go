@@ -111,6 +111,30 @@ func TestPromoteScheduled(t *testing.T) {
 	}
 }
 
+// A scheduled row whose notification expired while it waited (the sweeper
+// was down) is settled EXPIRED, with its event, and never queued.
+func TestPromoteScheduled_ExpiredIsSettled(t *testing.T) {
+	t.Parallel()
+	st, db := newStore(t)
+	ctx := t.Context()
+	past := time.Now().Add(-time.Minute)
+	nid := pgtest.InsertNotification(t, db, pgtest.NotificationRow{ExpiresAt: &past})
+	expired := pgtest.InsertDelivery(t, db, pgtest.DeliveryRow{
+		NotificationID: nid, Status: "SCHEDULED", NextAttemptAt: time.Now().Add(-2 * time.Minute),
+	})
+	fine := pgtest.InsertDelivery(t, db, pgtest.DeliveryRow{Status: "SCHEDULED", NextAttemptAt: time.Now().Add(time.Minute)})
+
+	got := refIDs(must(st.PromoteScheduled(ctx, time.Hour, 100))(t))
+	if _, ok := got[fine]; !ok || len(got) != 1 {
+		t.Fatalf("R3 = %v; want only the unexpired row", got)
+	}
+	var events int
+	_ = db.QueryRow(ctx, `SELECT count(*) FROM delivery_events WHERE delivery_id = $1 AND type = 'expired'`, expired).Scan(&events)
+	if s := pgtest.Status(t, db, expired); s != "EXPIRED" || events != 1 {
+		t.Errorf("expired row: %s with %d expired events; want EXPIRED, 1", s, events)
+	}
+}
+
 func TestActivePagePagesEveryRowOnce(t *testing.T) {
 	t.Parallel()
 	st, db := newStore(t)

@@ -28,6 +28,7 @@ type Policy struct {
 //	KindPermanent                    FAILED
 //	KindInvalidAddress               FAILED; email/SMS address suppressed, push tokens disabled
 //	KindRetryable, attempts left     RETRY at now + max(Retry-After, backoff)
+//	  … but that is past expires_at  EXPIRED now
 //	KindRetryable, none left         FAILED "max_attempts: …"
 //
 // A push sender may return per-device results alongside an error (all
@@ -70,6 +71,19 @@ func (p Policy) Decide(d domain.ClaimedDelivery, res provider.Result, err error,
 		return failed(o, "max_attempts: "+err.Error(), code, now)
 	}
 	delay := max(retryAfter, p.backoff(d.Attempts))
+	if d.ExpiresAt != nil && now.Add(delay).After(*d.ExpiresAt) {
+		// The retry would only be claimed to be expired: say so now, and keep
+		// the dead work out of the queue (a 5-minute OTP failing at minute 4
+		// is not retried at minute 7).
+		o.Next, o.LastError = domain.StatusExpired, err.Error()
+		o.Events = append(o.Events,
+			domain.Event{Type: domain.EventAttemptFailed, Provider: res.Provider, At: now,
+				Meta: map[string]any{"attempt": d.Attempts, "error": code}},
+			domain.Event{Type: domain.EventExpired, Provider: res.Provider, At: now,
+				Meta: map[string]any{"reason": "retry_past_expiry"}},
+		)
+		return o
+	}
 	o.Next, o.NextAttemptAt, o.LastError = domain.StatusRetry, now.Add(delay), err.Error()
 	o.Events = append(o.Events,
 		domain.Event{Type: domain.EventAttemptFailed, Provider: res.Provider, At: now,

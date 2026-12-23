@@ -1,0 +1,70 @@
+# Alerts on the system's own failure modes (PLAN §19, §23). Each says what
+# it means and where to look; thresholds are starting points for a demo
+# deployment, to be tuned against real traffic.
+groups:
+  - name: notify
+    rules:
+      - alert: BreakerOpen
+        expr: max by (provider) (notif_breaker_state) == 2
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "Circuit breaker for {{ $labels.provider }} has been open for 5m"
+          description: >-
+            Sends to this provider are refused locally. SMS fails over if a
+            secondary is configured; push and email retry with backoff. Check
+            the provider's status page and notif_provider_send_seconds{kind}.
+
+      - alert: DelayedQueueGrowing
+        expr: deriv(notif_delayed_size[10m]) > 0 and notif_delayed_size > 10000
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: "Delayed set is large and still growing"
+          description: >-
+            Retries are piling up faster than they are drained: a provider is
+            failing, or the mover isn't running (notif_loop_errors_total{loop="mover"}).
+
+      - alert: SweeperRepairing
+        expr: sum(rate(notif_sweeper_repairs_total{rule!="R4_rebuild"}[15m])) > 0
+        for: 30m
+        labels: {severity: warn}
+        annotations:
+          summary: "The sweeper keeps repairing the queue"
+          description: >-
+            Repairs should be rare. Steady R1 means enqueues after commit are
+            failing (Redis flapping); steady R5 means entries are being lost.
+            See notif_sweeper_repairs_total by rule.
+
+      - alert: QueueRebuilt
+        expr: increase(notif_sweeper_rebuilds_total[10m]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "Redis lost its data; the sweeper rebuilt the queues from Postgres"
+
+      - alert: StaleOutcomes
+        expr: sum(rate(notif_stale_outcomes_total[10m])) > 0
+        labels: {severity: warn}
+        annotations:
+          summary: "Outcomes are being fenced out (A1)"
+          description: >-
+            A worker held a row past its lease: sends slower than LEASE, or GC
+            pauses. Each one is a possible duplicate message.
+
+      - alert: HighPriorityLag
+        expr: >-
+          histogram_quantile(0.99, sum by (le) (rate(notif_end_to_end_seconds_bucket{priority="high"}[5m]))) > 5
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "p99 accept-to-sent for high priority is over 5s"
+          description: >-
+            OTPs and confirmations are late. Check notif_queue_depth and
+            notif_queue_pending for the high streams, and the breaker state.
+
+      - alert: LoopFailing
+        expr: sum by (loop) (rate(notif_loop_errors_total[5m])) > 0
+        for: 10m
+        labels: {severity: warn}
+        annotations:
+          summary: "Background loop {{ $labels.loop }} keeps failing"

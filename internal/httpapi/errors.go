@@ -63,6 +63,8 @@ func classify(err error) apiError {
 		return apiError{http.StatusNotFound, "not_found", "not found"}
 	case errors.Is(err, domain.ErrIdempotencyKeyReused):
 		return apiError{http.StatusUnprocessableEntity, "idempotency_key_reused", domain.ErrIdempotencyKeyReused.Error()}
+	case errors.Is(err, domain.ErrIdempotencyWindowExpired):
+		return apiError{http.StatusConflict, "idempotency_window_expired", domain.ErrIdempotencyWindowExpired.Error()}
 	case errors.Is(err, domain.ErrConflict):
 		return apiError{http.StatusConflict, "conflict", "conflict"}
 	case errors.Is(err, domain.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):

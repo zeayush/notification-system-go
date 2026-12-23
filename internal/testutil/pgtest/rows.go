@@ -80,6 +80,7 @@ type NotificationRow struct {
 	Type        string    // default transactional
 	Priority    string    // default high
 	Status      string    // default ACCEPTED
+	ExpiresAt   *time.Time
 }
 
 // InsertNotification inserts n and returns its ID.
@@ -97,9 +98,9 @@ func InsertNotification(t testing.TB, db *pgxpool.Pool, n NotificationRow) uuid.
 	n.Status = orDefault(n.Status, "ACCEPTED")
 	mustExec(t, db, `
 		INSERT INTO notifications (id, client_id, type, idempotency_key, request_hash,
-		                           template_key, template_version, category, priority, status)
-		VALUES ($1, $2, $3, $4, '\x00', $5, 1, 'transactional', $6, $7)`,
-		id, n.ClientID, n.Type, id.String(), n.TemplateKey, n.Priority, n.Status)
+		                           template_key, template_version, category, priority, status, expires_at)
+		VALUES ($1, $2, $3, $4, '\x00', $5, 1, 'transactional', $6, $7, $8)`,
+		id, n.ClientID, n.Type, id.String(), n.TemplateKey, n.Priority, n.Status, n.ExpiresAt)
 	return id
 }
 

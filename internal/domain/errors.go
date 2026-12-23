@@ -12,6 +12,11 @@ var (
 	ErrNotFound             = errors.New("not found")
 	ErrTemplateNotFound     = errors.New("template not found")
 	ErrIdempotencyKeyReused = errors.New("idempotency key reused with a different body")
+	// ErrIdempotencyWindowExpired: the same request was accepted, but so long
+	// ago that retention has cleared its stored response, so it can't be
+	// replayed. It was not sent again. Permanent for the client.
+	ErrIdempotencyWindowExpired = errors.New("idempotency window expired: the original request was accepted, " +
+		"but its response is no longer stored")
 	ErrForbidden            = errors.New("forbidden")
 	// ErrConflict is a uniqueness or state conflict, e.g. publishing a missing version.
 	ErrConflict = errors.New("conflict")

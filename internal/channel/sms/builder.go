@@ -21,11 +21,12 @@ const maxUCS2Segments = 3
 type Builder struct {
 	base worker.BaseBuilder
 	log  *slog.Logger
+	m    *Metrics // nil: not counted
 }
 
-// NewBuilder returns a Builder.
-func NewBuilder(base worker.BaseBuilder, log *slog.Logger) Builder {
-	return Builder{base: base, log: log}
+// NewBuilder returns a Builder. m may be nil.
+func NewBuilder(base worker.BaseBuilder, log *slog.Logger, m *Metrics) Builder {
+	return Builder{base: base, log: log, m: m}
 }
 
 // Build implements worker.Builder.
@@ -33,6 +34,9 @@ func (b Builder) Build(d domain.ClaimedDelivery, r template.Rendered) (provider.
 	m, err := b.base.Build(d, r)
 	if err != nil {
 		return m, err
+	}
+	if b.m != nil {
+		b.m.segments.WithLabelValues(r.Encoding.String()).Add(float64(r.Segments))
 	}
 	if r.Encoding == smsenc.UCS2 && r.Segments > maxUCS2Segments {
 		b.log.Warn("long UCS-2 SMS",

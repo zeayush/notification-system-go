@@ -4,8 +4,9 @@
 # seeded templates and their preview), the Day 3 send path (accept,
 # enqueue, replay, timeline), the Day 4 worker (sink sends, retries), Day 5
 # email tracking (open, click, unsubscribe), Day 6 push (the sink's FCM
-# fake, dead tokens, push receipts) and Day 7 SMS (delivery reports, the
-# reconciler, chaos, failover and the circuit breaker).
+# fake, dead tokens, push receipts), Day 7 SMS (delivery reports, the
+# reconciler, chaos, failover and the circuit breaker) and Day 8 (expiry,
+# send_at, dead letters and redrive, metrics, degraded /readyz).
 # Needs Docker, Go and jq. Leaves the compose stack running. Each day appends
 # its checks.
 set -euo pipefail
@@ -156,7 +157,7 @@ curl -fsS -X POST "$SINK/ledger/reset" >/dev/null
 METRICS_ADDR=127.0.0.1:19091 SINK_URL=$SINK RETRY_BASE=200ms RETRY_CAP=1s SWEEP_INTERVAL=2s \
   SMTP_HOST=127.0.0.1 SMTP_PORT=12525 SMTP_TLS=none \
   FCM_ENDPOINT=$SINK FCM_PROJECT_ID=smoke \
-  MSG91_BASE_URL=$SINK TWILIO_BASE_URL=$SINK BREAKER_OPEN_FOR=2s RECONCILE_EVERY=1s \
+  MSG91_BASE_URL=$SINK TWILIO_BASE_URL=$SINK BREAKER_OPEN_FOR=2s RECONCILE_EVERY=1s SWEEP_ENQUEUE_GRACE=1s \
   /tmp/notify-worker >/tmp/notify-worker.log 2>&1 &
 PIDS+=($!)
 
@@ -392,3 +393,82 @@ wait_status "$id8" DELIVERED 15 sms || wfail "after recovery sms is $(status_of 
   || wfail "after recovery: provider $(sms_field "$id8" provider), msg91 breaker $(breaker msg91)"
 
 echo "Day 7 smoke: OK"
+
+# --- Day 8: time rules, dead letters, metrics, degraded mode -------------------
+
+email_send() { # KEY [EXTRA JSON FIELDS] → the response file /tmp/send8.json; prints the HTTP code
+  curl -sS -o /tmp/send8.json -D /tmp/send8.headers -w '%{http_code}' -X POST "$API/v1/notifications" "${auth[@]}" \
+    -d '{"idempotency_key":"'"$1"'","kind":"booking_confirmed","channels":["email"],
+         "to":{"user_id":"guest_42","email":"asha@example.com"},
+         "data":{"reservation_id":"R8","check_in":"2027-01-24","amount_paise":100}'"${2:+,$2}"'}'
+}
+run8=$(date +%s)-$RANDOM
+
+# An OTP-like send that can't get through before it expires: EXPIRED, not
+# FAILED and not retried after its expiry.
+curl -fsS -X POST "$SINK/knobs/smtp" -d '{"error_rate":1,"error_status":451}' >/dev/null
+code=$(email_send "smoke-expiry-$run8" '"expires_at":"'"$(jq -nr 'now + 3 | todate')"'"')
+[[ $code == 202 ]] || fail "expiring send returned $code: $(cat /tmp/send8.json)"
+id9=$(jq -r .id /tmp/send8.json)
+wait_status "$id9" EXPIRED 10 || wfail "expiring email is $(email_status "$id9"), want EXPIRED"
+curl -fsS -X POST "$SINK/knobs/smtp" -d '{}' >/dev/null
+
+# send_at in 4s: not sent before it, sent after it.
+send_at=$(jq -nr 'now + 4 | todate')
+code=$(email_send "smoke-sendat-$run8" '"send_at":"'"$send_at"'"')
+[[ $code == 202 ]] || fail "scheduled send returned $code: $(cat /tmp/send8.json)"
+id10=$(jq -r .id /tmp/send8.json)
+sleep 2
+[[ $(email_status "$id10") == PENDING ]] || wfail "2s before send_at the email is $(email_status "$id10"), want PENDING"
+wait_status "$id10" SENT 10 || wfail "scheduled email is $(email_status "$id10"), want SENT"
+
+# Dead letters: a permanent SMTP failure (554) is FAILED; it is listed, and a
+# redrive sends it once the sink recovers. Redriving a SENT delivery is 409.
+curl -fsS -X POST "$SINK/knobs/smtp" -d '{"error_rate":1,"error_status":554}' >/dev/null
+code=$(email_send "smoke-dlq-$run8")
+[[ $code == 202 ]] || fail "dead-letter send returned $code"
+id11=$(jq -r .id /tmp/send8.json)
+wait_status "$id11" FAILED 10 || wfail "email is $(email_status "$id11"), want FAILED"
+curl -fsS -X POST "$SINK/knobs/smtp" -d '{}' >/dev/null
+did11=$(curl -fsS "$API/v1/notifications/$id11" "${auth[@]}" | jq -r '.deliveries[] | select(.channel == "email") | .id')
+curl -fsS "$API/admin/deliveries?status=FAILED&channel=email&limit=50" "${admin_auth[@]}" \
+  | jq -e --arg d "$did11" '[.deliveries[] | select(.id == $d and .provider == "smtp" and (.last_error | length) > 0)] | length == 1' >/dev/null \
+  || fail "dead letter $did11 not listed"
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/admin/deliveries/$did11/retry" "${admin_auth[@]}")
+[[ $code == 202 ]] || fail "redrive returned $code"
+wait_status "$id11" SENT 15 || wfail "redriven email is $(email_status "$id11"), want SENT"
+curl -fsS "$API/v1/notifications/$id11" "${auth[@]}" \
+  | jq -e '[.deliveries[] | select(.channel == "email") | .events[]?.type] | index("redriven") != null' >/dev/null \
+  || fail "no redriven event"
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/admin/deliveries/$did11/retry" "${admin_auth[@]}")
+[[ $code == 409 ]] || fail "redrive of a SENT delivery returned $code, want 409"
+
+# Metrics from every package are scraped.
+api_metrics=$(curl -fsS "$API/metrics")
+worker_metrics=$(curl -fsS "http://127.0.0.1:19091/metrics")
+for m in notif_api_requests_total notif_accepted_total; do
+  grep -q "^$m" <<<"$api_metrics" || fail "API metric $m missing"
+done
+for m in 'notif_queue_depth{stream="q:email:high"}' notif_delayed_size 'notif_sms_segments_total{' \
+         notif_tokens_invalidated_total notif_deliveries_total notif_breaker_state notif_loop_duration_seconds; do
+  grep -qF "$m" <<<"$worker_metrics" || wfail "worker metric $m missing"
+done
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:19091/readyz")
+[[ $code == 200 ]] || wfail "worker /readyz returned $code"
+
+# Degraded mode: Redis down, the API stays ready (200 "degraded") and still
+# accepts sends (deferred); when Redis is back the sweeper enqueues them.
+docker compose -f deploy/docker-compose.yml stop redis >/dev/null
+sleep 1.2 # past the /readyz cache
+ready=$(curl -sS -w ' %{http_code}' "$API/readyz")
+[[ $ready == *'"status":"degraded"'*' 200' ]] || fail "with Redis down /readyz is: $ready"
+code=$(email_send "smoke-degraded-$run8")
+[[ $code == 202 ]] || fail "send with Redis down returned $code"
+grep -qi '^Notification-Queue: deferred' /tmp/send8.headers || fail "no Notification-Queue: deferred header"
+id12=$(jq -r .id /tmp/send8.json)
+docker compose -f deploy/docker-compose.yml up -d --wait redis >/dev/null
+wait_status "$id12" SENT 30 || wfail "deferred email is $(email_status "$id12"), want SENT"
+sleep 1.2
+curl -fsS "$API/readyz" | jq -e '.status == "ready"' >/dev/null || fail "/readyz not ready after Redis is back"
+
+echo "Day 8 smoke: OK"

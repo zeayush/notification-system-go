@@ -143,6 +143,8 @@ func run() int {
 		},
 		Chaos:          q,
 		ChaosProviders: config.ProviderNames(),
+		DeadLetters:    st,
+		Redrive:        dispatch.NewRedriver(st, q, log),
 		RequestTimeout: cfg.RequestTimeout,
 		PhoneRegion:    cfg.PhoneDefaultRegion,
 		Clock:          clock.Real{},

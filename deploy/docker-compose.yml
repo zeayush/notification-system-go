@@ -56,6 +56,19 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # `docker compose --profile obs up -d prometheus`: UI on :9091.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["obs"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.listen-address=:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # the apps run on the host until Day 10
+    ports:
+      - "127.0.0.1:9091:9090" # :9090 is the worker's METRICS_ADDR
+
 volumes:
   pgdata:
   redisdata:

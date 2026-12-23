@@ -28,6 +28,7 @@ func TestClassify(t *testing.T) {
 		{domain.ErrTemplateNotFound, 404, "template_not_found"},
 		{domain.ErrNotFound, 404, "not_found"},
 		{domain.ErrIdempotencyKeyReused, 422, "idempotency_key_reused"},
+		{domain.ErrIdempotencyWindowExpired, 409, "idempotency_window_expired"},
 		{domain.ErrConflict, 409, "conflict"},
 		{domain.ErrUnavailable, 503, "unavailable"},
 		{&http.MaxBytesError{Limit: 1}, 413, "request_too_large"},

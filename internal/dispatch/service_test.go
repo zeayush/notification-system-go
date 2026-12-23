@@ -217,6 +217,30 @@ func TestSend_ReusedKeyWithDifferentBody(t *testing.T) {
 	}
 }
 
+// Once retention has cleared the stored response, the same request is a 409,
+// never a second send; a different body is still a 422.
+func TestSend_ReplayAfterRetentionWindow(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	if _, err := e.svc.Send(t.Context(), e.client, command("k1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(t.Context(), `UPDATE notifications SET response = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Send(t.Context(), e.client, command("k1")); !errors.Is(err, domain.ErrIdempotencyWindowExpired) {
+		t.Fatalf("same request: err = %v; want ErrIdempotencyWindowExpired", err)
+	}
+	changed := command("k1")
+	changed.Data["reservation_id"] = "R-OTHER"
+	if _, err := e.svc.Send(t.Context(), e.client, changed); !errors.Is(err, domain.ErrIdempotencyKeyReused) {
+		t.Fatalf("different body: err = %v; want ErrIdempotencyKeyReused", err)
+	}
+	if n := count(t, e.db, `SELECT count(*) FROM deliveries`); n != 4 {
+		t.Errorf("delivery rows = %d; want 4 (nothing sent again)", n)
+	}
+}
+
 func TestSend_ConcurrentDuplicates(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, nil)

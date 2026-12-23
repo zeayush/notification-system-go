@@ -20,9 +20,8 @@ type handlers struct {
 	errs          *errorWriter
 	phoneRegion   string
 
-	ready     func() bool
-	pingPG    PingFunc
-	pingRedis PingFunc
+	ready  func() bool
+	health *health
 }
 
 // Input limits. The rules for user IDs, emails and locales live in domain

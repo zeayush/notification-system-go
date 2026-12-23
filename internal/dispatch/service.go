@@ -214,13 +214,15 @@ func (s *Service) Send(ctx context.Context, clientID uuid.UUID, cmd SendCommand)
 }
 
 // replay answers a request whose key is already stored: the stored body if it
-// is the same request, otherwise ErrIdempotencyKeyReused.
+// is the same request, otherwise ErrIdempotencyKeyReused. The body is written
+// in the inserting transaction, so it is only missing once retention cleared
+// it: ErrIdempotencyWindowExpired, never a second send.
 func (s *Service) replay(rec domain.IdempotencyRecord, hash [32]byte, p domain.Priority) (Result, error) {
 	if rec.RequestHash != hash {
 		return Result{}, domain.ErrIdempotencyKeyReused
 	}
-	if len(rec.Response) == 0 { // written in the inserting transaction, so never empty
-		return Result{}, errors.New("send: stored response is empty")
+	if len(rec.Response) == 0 {
+		return Result{}, domain.ErrIdempotencyWindowExpired
 	}
 	s.metrics.replays.WithLabelValues(string(p)).Inc()
 	return Result{Body: rec.Response, Replayed: true}, nil

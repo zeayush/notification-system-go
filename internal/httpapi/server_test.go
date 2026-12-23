@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -140,6 +141,55 @@ func TestReadyz_RedisDownIsDegradedButReady(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	if rec.Code != http.StatusOK || body.Status != "degraded" || body.Redis != "down" {
 		t.Fatalf("readyz = %d %+v; want 200 degraded", rec.Code, body)
+	}
+}
+
+// Pings are cached for healthTTL, and a hung-up client doesn't poison the
+// cache.
+func TestReadyz_PingsAreCached(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var pings atomic.Int32
+	d := h.deps()
+	d.Registry = nil
+	d.PingPostgres = func(ctx context.Context) error { pings.Add(1); return ctx.Err() }
+	srv := New("127.0.0.1:0", d)
+	srv.ready.Store(true)
+	h.handler = srv.Handler()
+
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	req := newReq(t, http.MethodGet, "/readyz").WithContext(cancelled)
+	if rec := serve(h, req); rec.Code != http.StatusOK {
+		t.Fatalf("readyz with a cancelled request = %d; want 200 (the ping is detached)", rec.Code)
+	}
+	for range 5 {
+		h.do(t, http.MethodGet, "/readyz", "", "")
+	}
+	if n := pings.Load(); n != 1 {
+		t.Fatalf("pings = %d within the TTL; want 1", n)
+	}
+	h.clock.Advance(healthTTL)
+	h.do(t, http.MethodGet, "/readyz", "", "")
+	if n := pings.Load(); n != 2 {
+		t.Fatalf("pings = %d after the TTL; want 2", n)
+	}
+}
+
+func TestReadyz_PostgresDownIsUnavailable(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	d := h.deps()
+	d.Registry = nil
+	d.PingPostgres = func(context.Context) error { return domain.ErrUnavailable }
+	srv := New("127.0.0.1:0", d)
+	srv.ready.Store(true)
+	h.handler = srv.Handler()
+	rec := h.do(t, http.MethodGet, "/readyz", "", "")
+	var body readyBody
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	if rec.Code != http.StatusServiceUnavailable || body.Status != "unavailable" || body.Postgres != "down" {
+		t.Fatalf("readyz = %d %+v; want 503 unavailable", rec.Code, body)
 	}
 }
 

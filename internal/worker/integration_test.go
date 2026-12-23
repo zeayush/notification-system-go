@@ -207,10 +207,14 @@ func (e *env) poolConfig() PoolConfig {
 // startPool runs a pool until the returned stop is called (or the test ends).
 func (e *env) startPool(consumer string, s provider.Sender, cfg PoolConfig) (stop func()) {
 	e.t.Helper()
+	return e.startPoolWithPolicy(consumer, s, cfg, Policy{Base: 50 * time.Millisecond, Cap: 200 * time.Millisecond})
+}
+
+func (e *env) startPoolWithPolicy(consumer string, s provider.Sender, cfg PoolConfig, pol Policy) (stop func()) {
+	e.t.Helper()
 	proc := NewProcessor(ProcessorDeps{
 		Clock: clock.Real{}, Renderer: staticRenderer{}, Builder: BaseBuilder{Clock: clock.Real{}}, Sender: s,
-		Policy: Policy{Base: 50 * time.Millisecond, Cap: 200 * time.Millisecond}, SendTimeout: 5 * time.Second,
-		Log: discard(), Metrics: e.metrics,
+		Policy: pol, SendTimeout: 5 * time.Second, Log: discard(), Metrics: e.metrics,
 	})
 	p := NewPool(cfg, consumer, e.st, e.q, proc, discard(), e.metrics)
 	ctx, cancel := context.WithCancel(context.Background())

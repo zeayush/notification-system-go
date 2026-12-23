@@ -64,18 +64,19 @@ type Config struct {
 	// PhoneDefaultRegion parses numbers given without a country code ("IN").
 	PhoneDefaultRegion string
 
-	PG       PGConfig
-	Redis    RedisConfig
-	Retry    RetryConfig
-	Sweep    SweepConfig
-	Worker   WorkerConfig
-	Tracking TrackingConfig
-	SMTP     SMTPConfig
-	FCM      FCMConfig
-	Demo     DemoConfig
-	SMS      SMSConfig
-	Breaker  BreakerConfig
-	Receipts ReceiptsConfig
+	PG        PGConfig
+	Redis     RedisConfig
+	Retry     RetryConfig
+	Sweep     SweepConfig
+	Worker    WorkerConfig
+	Tracking  TrackingConfig
+	SMTP      SMTPConfig
+	FCM       FCMConfig
+	Demo      DemoConfig
+	SMS       SMSConfig
+	Breaker   BreakerConfig
+	Receipts  ReceiptsConfig
+	Retention RetentionConfig
 
 	// AdminBootstrapKey, if set, is the key cmd/migrate gives the first admin client.
 	AdminBootstrapKey Secret
@@ -367,6 +368,17 @@ type ReceiptsConfig struct {
 	MaxAge time.Duration
 }
 
+// RetentionConfig bounds the event log and the idempotency data (PLAN §6).
+// The job runs once a day, in the process with the sweeper role.
+type RetentionConfig struct {
+	Events   time.Duration // delivery_events
+	Receipts time.Duration // pending_receipts (a backstop for the reconciler)
+	// Responses is the idempotency window: after it a replay of the same
+	// request is 409 idempotency_window_expired instead of the stored body.
+	Responses time.Duration
+	Batch     int
+}
+
 // Load reads the configuration through getenv (os.Getenv in main; a map lookup
 // in tests) and validates it. The error lists every problem found.
 func Load(getenv func(string) string) (Config, error) {
@@ -481,6 +493,12 @@ func Load(getenv func(string) string) (Config, error) {
 			ReconcileBatch: r.int("RECONCILE_BATCH", 500),
 			MaxAge:         r.dur("RECEIPT_MAX_AGE", 10*time.Minute),
 		},
+		Retention: RetentionConfig{
+			Events:    r.dur("RETENTION_EVENTS", 30*24*time.Hour),
+			Receipts:  r.dur("RETENTION_RECEIPTS", 7*24*time.Hour),
+			Responses: r.dur("RETENTION_RESPONSES", 7*24*time.Hour),
+			Batch:     r.int("RETENTION_BATCH", 10_000),
+		},
 		AdminBootstrapKey: r.secret("ADMIN_BOOTSTRAP_KEY"),
 	}
 	if c.SMS.Secondary == "none" {
@@ -551,6 +569,7 @@ func (c Config) validate() []error {
 	errs = append(errs, c.SMS.validate()...)
 	errs = append(errs, c.Breaker.validate()...)
 	errs = append(errs, c.Receipts.validate()...)
+	errs = append(errs, c.Retention.validate()...)
 	for key, s := range map[string]Secret{"DATABASE_URL": c.PG.URL, "REDIS_URL": c.Redis.URL} {
 		if s == "" {
 			continue // a missing required value is already reported
@@ -814,6 +833,24 @@ func (r ReceiptsConfig) validate() []error {
 	if r.MaxAge < 2*r.ReconcileEvery {
 		errs = append(errs, fmt.Errorf("RECEIPT_MAX_AGE: must be at least twice RECONCILE_EVERY (%v), got %v", r.ReconcileEvery, r.MaxAge))
 	}
+	return errs
+}
+
+func (r RetentionConfig) validate() []error {
+	var errs []error
+	// A day at least: a client retrying a send for hours must still get its
+	// stored response, and events back the timeline users ask about.
+	for key, d := range map[string]time.Duration{
+		"RETENTION_EVENTS": r.Events, "RETENTION_RECEIPTS": r.Receipts, "RETENTION_RESPONSES": r.Responses,
+	} {
+		if d < 24*time.Hour {
+			errs = append(errs, fmt.Errorf("%s: want at least 24h, got %v", key, d))
+		}
+	}
+	if r.Batch < 1 || r.Batch > 100_000 {
+		errs = append(errs, fmt.Errorf("RETENTION_BATCH: want 1–100000, got %d", r.Batch))
+	}
+	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
 	return errs
 }
 

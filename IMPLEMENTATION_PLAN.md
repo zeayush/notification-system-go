@@ -3042,6 +3042,13 @@ The same for `pending_receipts`, and `UPDATE notifications SET response = NULL W
 
 **Idempotency after the window.** Once `response` is cleared, a replay can't return the stored body. Define the behaviour explicitly: same key and same hash → `409 idempotency_window_expired`; different hash → `422 idempotency_key_reused` as before. Add the code to the error table in PLAN §15 and to `pkg/client` (treated as permanent).
 
+**Deviation (as built):**
+- **Where it runs.** Retention runs in the process with the `sweeper` role, so there's no new `WORKER_ROLES` value. It checks hourly and runs when the `maintenance` row is more than 24h old.
+- **Old events.** `delivery_events` has no index on `at`, and adding one would cost insert throughput. So old events are found by id: the boundary is the first id newer than the cutoff, found by walking the primary key from the oldest row, and everything below it goes. That's exact to within the few seconds between an event's `at` and its insert.
+- **Responses.** Cleared through a new partial index, `notifications_response_held` (migration `00004`).
+- **Config.** `RETENTION_EVENTS` (default 720h), `RETENTION_RECEIPTS` (168h), `RETENTION_RESPONSES` (168h, the idempotency window) and `RETENTION_BATCH` (10000). Each must be at least 24h.
+- **Client error code.** `pkg/client` must treat `409 idempotency_window_expired` as permanent (Day 12).
+
 **Learn:** at real scale you'd partition `delivery_events` by month and drop old partitions, which is instant and produces no dead tuples. Batched `DELETE` is the right tool at this size; note the crossover in the blog's "what I'd do at real scale" section (PLAN §21).
 
 ## `internal/fanout/`: broadcasts
@@ -4203,6 +4210,8 @@ One `switch` with `errors.As`/`errors.Is`, ordered most specific first. Unknown 
 
 Pings run with a 500 ms timeout each and are cached for 1 second, so a load balancer polling every 100 ms doesn't become a load test. The worker's `/readyz` (on `METRICS_ADDR`) is `503` without Postgres and `200` otherwise.
 
+**As built:** the two pings run in parallel and are detached from the request's context. The result is shared, so a client that hangs up mustn't cache "down" for everyone else.
+
 ### `internal/httpapi/users.go`
 
 **Built:** Day 1
@@ -4382,6 +4391,8 @@ Store method `Redrive(ctx, id) (queue.Item, error)` runs the conditional `UPDATE
 
 **Gotchas:** a redriven delivery re-checks preferences and expiry at claim time like any other, so redriving an expired OTP produces `EXPIRED`, not a late OTP. That's correct; say so in the endpoint doc.
 
+**Deviation (as built):** `attempts` is **not** reset to 0. It's the fencing token (A1): setting it back would let a long-stalled worker's attempt-1 outcome match the redrive's first claim. Instead `max_attempts = attempts + max_attempts`, which gives the redrive a full set of attempts. The store method is `Redrive` in `internal/store/postgres/deadletters.go`, and the commit-then-enqueue step is `dispatch.Redriver` (`internal/dispatch/redrive.go`), so httpapi still imports no store. The list accepts only `status=FAILED`, uses `?before=` with the same cursor format as user history, and is backed by a new partial index `deliveries_failed` (migration `00004_retention_dlq.sql`). Retry answers `202 {"id","status":"PENDING"}`.
+
 ### `internal/httpapi/broadcasts.go`
 
 **Built:** Day 9
@@ -4471,6 +4482,14 @@ func New(t testing.TB) *redis.Client       // a client on a leased logical DB (0
 - End to end: `.05, .1, .25, .5, 1, `internal/template/validate.go`, 5, 10, 30, 60, 300, 600` (broadcast deliveries legitimately take minutes).
 
 **Gotchas:** every label value comes from a closed set. `provider` is one of the configured names; `result` and `rule` are constants. A delivery ID, user ID or error string in a label would create a new time series per value and eventually take Prometheus down.
+
+**Deviation (as built):** most of the table already existed by Day 7, under the names in the code. Day 8 added the following:
+- `notif_tokens_invalidated_total` lives in `worker/metrics.go`, counted from applied outcomes. There's no `channel/push/metrics.go`, because the worker is where the token is actually disabled.
+- `notif_sms_segments_total{encoding}` lives in `channel/sms/metrics.go`. It's counted per built attempt, with no `provider` label, because the builder runs before failover picks one.
+- `notif_queue_depth`, `notif_queue_pending{stream}` and `notif_delayed_size` come from `queue/collector.go`, which is registered only with the mover role.
+- `notif_retention_rows_total{kind}` is new.
+
+Send duration is `notif_provider_send_seconds{channel,provider,kind}`, and retries are `notif_deliveries_total{result="retry"}`. There's no separate counter for retries.
 
 **Tests:** for each package, one test that records through the method and reads the value back with `prometheus/testutil.ToFloat64`. Plus a `lint`-style test that registers every package's metrics in one registry, which fails if two packages define the same name.
 
@@ -4780,6 +4799,12 @@ Connection budget (PLAN §24.10): 2 API × 15 + 2 workers × 30 = 90 < `max_conn
 **Built:** Day 8
 
 Scrape `api:8080/metrics` and `worker:9090/metrics` (both replicas via compose DNS), and `sink:8090/metrics` (the sink exports its ledger counts too). Interval 5 s for demos.
+
+**Deviation (as built):**
+- **Targets.** Until Day 10 the apps run on the host, so the targets are `host.docker.internal:8080` and `:9090`.
+- **Running it.** Prometheus is a compose service under the `obs` profile, with its UI on `127.0.0.1:9091` because `:9090` is the worker's metrics port.
+- **Sink.** It has no `/metrics`; its ledger is read over HTTP. Scrape it on Day 10 if it gains one.
+- **Rules.** Besides the alerts below, `rules.yml` has `QueueRebuilt` and `LoopFailing`. CI validates both files with `promtool`.
 
 Add a `rules.yml` the Month 8 monitoring platform can reuse (PLAN §23):
 

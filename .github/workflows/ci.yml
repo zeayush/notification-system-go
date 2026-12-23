@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Generated files and formatting: go mod tidy (go.sum), gofumpt and
+  # goimports. It fails while any of them would change a file, and uploads
+  # the change as the "fix-patch" artifact: download it and
+  #   git apply fix.patch
+  # Every other job tidies first, so a missing go.sum doesn't hide the real
+  # errors.
+  generated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - run: go run mvdan.cc/gofumpt@latest -w .
+      - run: go run golang.org/x/tools/cmd/goimports@latest -local github.com/zeayush/notification-system-go -w .
+      - name: diff
+        run: |
+          git add -A -N .
+          git diff > fix.patch
+          git diff --stat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fix-patch
+          path: fix.patch
+      - name: nothing to fix
+        run: test ! -s fix.patch
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - run: go build ./...
+      - run: go vet ./...
+      - name: bash scripts parse
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: prometheus config and rules
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy:/etc/prometheus:ro" prom/prometheus:v3.5.0 \
+            check config /etc/prometheus/prometheus.yml
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - run: go test -short -race -shuffle=on -count=1 ./...
+
+  # GitHub's Ubuntu runners have Docker, so testcontainers works.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - run: go test -race -shuffle=on -count=1 -timeout 25m ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest # pin a v2.x release once the build is green
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  # The done-when checks, end to end: compose, migrate, API, sink, worker.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - run: bash scripts/smoke.sh
+      - name: logs on failure
+        if: failure()
+        run: |
+          for f in /tmp/notify-api.log /tmp/notify-worker.log /tmp/notify-sink.log; do
+            echo "::group::$f"; tail -200 "$f" 2>/dev/null || true; echo "::endgroup::"
+          done
+          docker compose -f deploy/docker-compose.yml logs --tail 200 || true

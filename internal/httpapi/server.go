@@ -61,6 +61,10 @@ type Deps struct {
 	Chaos          ChaosAdmin
 	ChaosProviders []string
 
+	// DeadLetters and Redrive, if both set, serve /admin/deliveries.
+	DeadLetters DeadLetters
+	Redrive     Redriver
+
 	// RequestTimeout is the per-request context deadline (default 5s).
 	RequestTimeout time.Duration
 	// PhoneRegion parses numbers without a country code (default "IN").
@@ -130,8 +134,7 @@ func (s *Server) routes(d Deps) http.Handler {
 		errs:          e,
 		phoneRegion:   d.PhoneRegion,
 		ready:         s.ready.Load,
-		pingPG:        d.PingPostgres,
-		pingRedis:     d.PingRedis,
+		health:        newHealth(d.PingPostgres, d.PingRedis, d.Clock),
 	}
 
 	// Each group wrapper records the matched pattern for logs and metrics
@@ -208,6 +211,12 @@ func (s *Server) routes(d Deps) http.Handler {
 		c := &chaosAdmin{chaos: d.Chaos, providers: d.ChaosProviders, errs: e}
 		mux.Handle("GET /admin/chaos", admin(c.list))
 		mux.Handle("POST /admin/chaos/{provider}", admin(c.set))
+	}
+
+	if d.DeadLetters != nil && d.Redrive != nil {
+		dl := &deadLetterAdmin{list: d.DeadLetters, redrive: d.Redrive, errs: e}
+		mux.Handle("GET /admin/deliveries", admin(dl.deadLetters))
+		mux.Handle("POST /admin/deliveries/{id}/retry", admin(dl.retry))
 	}
 
 	// Outermost first: observe → recover → timeout → mux. Body limits are per

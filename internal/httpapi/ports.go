@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -80,6 +81,19 @@ type ProviderReceipts interface {
 type ChaosAdmin interface {
 	SetChaos(ctx context.Context, provider string, s provider.ChaosSettings) error
 	AllChaos(ctx context.Context, providers []string) (map[string]provider.ChaosSettings, error)
+}
+
+// DeadLetters lists FAILED deliveries (*postgres.Store), newest first; the
+// cursor's CreatedAt holds the row's updated_at.
+type DeadLetters interface {
+	DeadLetters(ctx context.Context, channel domain.Channel, since *time.Time,
+		before *domain.DeliveryCursor, limit int) ([]domain.DeliveryView, error)
+}
+
+// Redriver retries one dead letter (*dispatch.Redriver). Errors:
+// domain.ErrNotFound, domain.ErrConflict (not FAILED).
+type Redriver interface {
+	Redrive(ctx context.Context, id uuid.UUID) error
 }
 
 // PingFunc checks a dependency for /readyz.

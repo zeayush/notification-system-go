@@ -9,6 +9,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/zeayush/notification-system-go/internal/channel/email"
 	"github.com/zeayush/notification-system-go/internal/channel/push"
 	"github.com/zeayush/notification-system-go/internal/channel/sms"
@@ -47,6 +49,7 @@ type senderDeps struct {
 	chaos  provider.ChaosSource // *queue.Queue
 	log    *slog.Logger
 	m      *provider.Metrics
+	reg    prometheus.Registerer // the channels' own metrics
 }
 
 // chaosTTL is how long a worker caches a provider's chaos settings: an admin
@@ -93,7 +96,7 @@ func buildChannels(ctx context.Context, d senderDeps) (map[domain.Channel]channe
 	return map[domain.Channel]channelDeps{
 		domain.ChannelEmail: {sender: d.wrap(smtpPool, 0), builder: eb, meta: eb.Meta},
 		domain.ChannelPush:  {sender: d.wrap(fcm, 0), builder: push.NewBuilder(base, links), meta: worker.NoMeta},
-		domain.ChannelSMS:   {sender: smsSender, builder: sms.NewBuilder(base, d.log), meta: worker.NoMeta},
+		domain.ChannelSMS:   {sender: smsSender, builder: sms.NewBuilder(base, d.log, sms.NewMetrics(d.reg)), meta: worker.NoMeta},
 	}, func() { _ = smtpPool.Close() }, nil
 }
 

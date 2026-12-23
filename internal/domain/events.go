@@ -24,6 +24,9 @@ const (
 	EventCancelled        EventType = "cancelled"
 	EventFailover         EventType = "failover"
 	EventTokenInvalidated EventType = "token_invalidated"
+	// EventRedriven records an operator moving a FAILED delivery back to
+	// PENDING (POST /admin/deliveries/{id}/retry).
+	EventRedriven EventType = "redriven"
 	// EventStaleOutcome records a worker result that lost its fencing check (A1):
 	// the lease had expired and another attempt owns the row. Meta["type"] holds
 	// the event type the stale worker wanted to write.

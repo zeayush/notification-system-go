@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/zeayush/notification-system-go/internal/domain"
 	"github.com/zeayush/notification-system-go/internal/provider"
@@ -73,4 +76,93 @@ func (c *chaosAdmin) set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toChaosBody(s))
+}
+
+// deadLetterAdmin serves the dead-letter list and redrive (PLAN §10
+// "Redrive"). Postgres is the dead-letter store: a FAILED row is the letter.
+type deadLetterAdmin struct {
+	list    DeadLetters
+	redrive Redriver
+	errs    *errorWriter
+}
+
+// deadLetters serves GET /admin/deliveries?status=FAILED&channel=sms
+// &since=<RFC 3339>&limit=1..200&before=<next_cursor>, newest failure first.
+// FAILED is the only status listed (and the default).
+func (a *deadLetterAdmin) deadLetters(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if s := q.Get("status"); s != "" && s != string(domain.StatusFailed) {
+		a.errs.write(w, r, &domain.ValidationError{Field: "status", Msg: "only FAILED is listed"})
+		return
+	}
+	var ch domain.Channel
+	if s := q.Get("channel"); s != "" {
+		ch = domain.Channel(s)
+		if !slices.Contains(domain.DeliverableChannels(), ch) {
+			a.errs.write(w, r, &domain.ValidationError{Field: "channel", Msg: "unknown channel"})
+			return
+		}
+	}
+	var since *time.Time
+	if s := q.Get("since"); s != "" {
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			a.errs.write(w, r, &domain.ValidationError{Field: "since", Msg: "want an RFC 3339 time"})
+			return
+		}
+		since = &t
+	}
+	limit := defaultDeliveriesPage
+	if s := q.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > maxDeliveriesPage {
+			a.errs.write(w, r, &domain.ValidationError{Field: "limit", Msg: "must be 1–200"})
+			return
+		}
+		limit = n
+	}
+	var before *domain.DeliveryCursor
+	if s := q.Get("before"); s != "" {
+		c, err := decodeCursor(s)
+		if err != nil {
+			a.errs.write(w, r, err)
+			return
+		}
+		before = c
+	}
+
+	views, err := a.list.DeadLetters(r.Context(), ch, since, before, limit)
+	if err != nil {
+		a.errs.write(w, r, err)
+		return
+	}
+	page := deliveriesPage{Deliveries: make([]deliveryResponse, len(views))}
+	for i, v := range views {
+		d := toDeliveryResponse(v.Delivery)
+		d.NotificationID = v.NotificationID.String()
+		d.Provider, d.LastError, d.UpdatedAt = v.Provider, v.LastError, &views[i].UpdatedAt
+		page.Deliveries[i] = d
+	}
+	if len(views) == limit {
+		last := views[len(views)-1]
+		page.NextCursor = encodeCursor(domain.DeliveryCursor{CreatedAt: last.UpdatedAt, ID: last.ID})
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+// retry serves POST /admin/deliveries/{id}/retry: FAILED → PENDING, due now,
+// with a redriven event; 409 if the delivery isn't FAILED. The delivery is
+// checked again at claim time like any other, so an expired OTP ends EXPIRED
+// rather than arriving late.
+func (a *deadLetterAdmin) retry(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		a.errs.write(w, r, domain.ErrNotFound)
+		return
+	}
+	if err := a.redrive.Redrive(r.Context(), id); err != nil {
+		a.errs.write(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"id": id.String(), "status": string(domain.StatusPending)})
 }

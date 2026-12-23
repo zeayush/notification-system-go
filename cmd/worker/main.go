@@ -1,6 +1,6 @@
 // Command worker runs the delivery pools, the delayed-queue mover, the repair
-// sweeper and the receipt reconciler; WORKER_ROLES chooses which (PLAN
-// §24.13). It is wiring only.
+// sweeper (with the daily retention job) and the receipt reconciler;
+// WORKER_ROLES chooses which (PLAN §24.13). It is wiring only.
 package main
 
 import (
@@ -104,7 +104,7 @@ func runWorker() int {
 
 	channels, closeSenders, err := buildChannels(ctx, senderDeps{
 		cfg: cfg, hc: providerHTTPClient(), clock: clk, signer: signer,
-		chaos: q, log: log, m: provider.NewMetrics(reg),
+		chaos: q, log: log, m: provider.NewMetrics(reg), reg: reg,
 	})
 	if err != nil {
 		log.Error("build senders", logging.Err(err))
@@ -144,6 +144,9 @@ func runWorker() int {
 		}
 	}
 	if cfg.Worker.Has(config.RoleMover) {
+		// Queue depth comes from the mover's process only: one replica's view,
+		// so summing across replicas doesn't double the backlog.
+		reg.MustRegister(queue.NewCollector(q))
 		g.Go(func() error {
 			return run.Every(gctx, "mover", cfg.Worker.MoverInterval, log, loops, func(ctx context.Context) error {
 				return q.MoveAllDue(ctx, clk.Now, cfg.Worker.MoverBatch)
@@ -162,6 +165,14 @@ func runWorker() int {
 			PassBudget:   cfg.Sweep.PassBudget,
 		}, log, metrics, loops)
 		g.Go(func() error { return sw.Run(gctx) })
+		// Retention is maintenance too: daily, lock-guarded, one replica.
+		rt := worker.NewRetention(st, worker.RetentionConfig{
+			LockKey: postgres.LockRetention, Job: postgres.JobRetention,
+			Check: time.Hour, Every: 24 * time.Hour,
+			Events: cfg.Retention.Events, Receipts: cfg.Retention.Receipts, Responses: cfg.Retention.Responses,
+			Batch: cfg.Retention.Batch, Pause: 100 * time.Millisecond,
+		}, log, loops, reg)
+		g.Go(func() error { return rt.Run(gctx) })
 		started++
 	}
 	if cfg.Worker.Has(config.RoleReconciler) {
@@ -176,7 +187,7 @@ func runWorker() int {
 		return 2
 	}
 
-	ops := opsServer(cfg.MetricsAddr, reg, log)
+	ops := opsServer(cfg.MetricsAddr, reg, st.Ping, log)
 	log.Info("worker started", slog.Any("roles", cfg.Worker.Roles), slog.Int("loops", started))
 
 	<-ctx.Done()
@@ -201,11 +212,22 @@ func runWorker() int {
 	return code
 }
 
-// opsServer serves /metrics and /healthz on addr until shut down.
-func opsServer(addr string, reg *prometheus.Registry, log *slog.Logger) *http.Server {
+// opsServer serves /metrics, /healthz and /readyz on addr until shut down.
+// A worker without Postgres can't claim or record anything, so /readyz is
+// 503 then; without Redis it still repairs and reconciles, so that's 200.
+func opsServer(addr string, reg *prometheus.Registry, pingPG func(context.Context) error, log *slog.Logger) *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{Registry: reg}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
+		defer cancel()
+		if err := pingPG(ctx); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

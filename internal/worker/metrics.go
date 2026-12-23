@@ -22,6 +22,7 @@ type Metrics struct {
 	flushErrors  *prometheus.CounterVec
 	sweepRepairs *prometheus.CounterVec
 	rebuilds     prometheus.Counter
+	tokens       prometheus.Counter
 }
 
 // NewMetrics registers the worker metrics with reg.
@@ -61,8 +62,13 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Name: "notif_sweeper_rebuilds_total",
 			Help: "Full queue rebuilds after Redis lost its data (R4).",
 		}),
+		tokens: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "notif_tokens_invalidated_total",
+			Help: "Push tokens disabled because the provider called them invalid (uninstalled apps).",
+		}),
 	}
-	reg.MustRegister(m.deliveries, m.endToEnd, m.send, m.stale, m.unclaimed, m.flushErrors, m.sweepRepairs, m.rebuilds)
+	reg.MustRegister(m.deliveries, m.endToEnd, m.send, m.stale, m.unclaimed, m.flushErrors, m.sweepRepairs,
+		m.rebuilds, m.tokens)
 	return m
 }
 
@@ -87,6 +93,7 @@ func (m *Metrics) observeOutcome(ch domain.Channel, p domain.Priority, o domain.
 		providerName = "none" // skipped or expired before any provider call
 	}
 	m.deliveries.WithLabelValues(string(ch), providerName, strings.ToLower(string(o.Next))).Inc()
+	m.tokens.Add(float64(len(o.DisableTokens)))
 	if o.Next == domain.StatusSent && !o.CreatedAt.IsZero() {
 		m.endToEnd.WithLabelValues(string(ch), string(p)).Observe(now.Sub(o.CreatedAt).Seconds())
 	}
