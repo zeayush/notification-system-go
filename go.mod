@@ -20,3 +20,9 @@ require (
 	golang.org/x/sync v0.16.0
 	golang.org/x/time v0.12.0
 )
+
+// The SDK is its own module (A15) so importers get only the standard library;
+// test/e2e drives the service through it, from this directory.
+require github.com/zeayush/notification-system-go/pkg/client v0.0.0
+
+replace github.com/zeayush/notification-system-go/pkg/client => ./pkg/client

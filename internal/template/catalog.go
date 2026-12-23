@@ -28,8 +28,14 @@ type Catalog struct {
 	clock clock.Clock
 	group singleflight.Group
 
-	mu    sync.Mutex
-	items map[string]catalogEntry
+	mu       sync.Mutex
+	items    map[string]catalogEntry
+	versions map[versionKey]domain.TemplateMeta // immutable, so never expired
+}
+
+type versionKey struct {
+	key     string
+	version int
 }
 
 type catalogEntry struct {
@@ -42,7 +48,33 @@ func NewCatalog(store MetaStore, clk clock.Clock) *Catalog {
 	if store == nil || clk == nil {
 		panic("template.NewCatalog: nil dependency")
 	}
-	return &Catalog{store: store, clock: clk, items: make(map[string]catalogEntry)}
+	return &Catalog{
+		store: store, clock: clk,
+		items: make(map[string]catalogEntry), versions: make(map[versionKey]domain.TemplateMeta),
+	}
+}
+
+// Version returns one version of key, active or not. Versions never change once
+// created, so the cache keeps them for the life of the process; it is bounded by
+// the number of versions that broadcasts actually use.
+func (c *Catalog) Version(ctx context.Context, key string, version int) (domain.TemplateMeta, error) {
+	vk := versionKey{key, version}
+	c.mu.Lock()
+	m, ok := c.versions[vk]
+	c.mu.Unlock()
+	if ok {
+		return m, nil
+	}
+	return shared(ctx, &c.group, fmt.Sprintf("%s@%d", key, version), func(ctx context.Context) (domain.TemplateMeta, error) {
+		m, err := c.store.VersionMeta(ctx, key, version)
+		if err != nil {
+			return domain.TemplateMeta{}, fmt.Errorf("template %q v%d: %w", key, version, err)
+		}
+		c.mu.Lock()
+		c.versions[vk] = m
+		c.mu.Unlock()
+		return m, nil
+	})
 }
 
 // Meta returns the active version of key, or domain.ErrTemplateNotFound if the

@@ -117,7 +117,27 @@ ORDER BY v.channel, v.locale`
 // version, in one query. Errors: domain.ErrTemplateNotFound if the key is
 // unknown or nothing is published (both mean: you can't send this yet).
 func (s *Store) ActiveMeta(ctx context.Context, key string) (domain.TemplateMeta, error) {
-	rows, err := s.pool.Query(ctx, activeMetaSQL, key)
+	return s.meta(ctx, activeMetaSQL, key)
+}
+
+// Index: templates_pkey, then template_versions_pkey for the given version.
+const versionMetaSQL = `
+SELECT t.default_channels, v.version, c.name, c.mandatory, v.channel, v.locale, v.required_vars
+FROM templates t
+JOIN categories c ON c.name = t.category
+JOIN template_versions v ON v.template_key = t.key AND v.version = $2
+WHERE t.key = $1
+ORDER BY v.channel, v.locale`
+
+// VersionMeta is ActiveMeta for a pinned version, published or not: a broadcast
+// keeps the version it was accepted with (PLAN §22). ActiveVersion in the result
+// is that version. Errors: domain.ErrTemplateNotFound.
+func (s *Store) VersionMeta(ctx context.Context, key string, version int) (domain.TemplateMeta, error) {
+	return s.meta(ctx, versionMetaSQL, key, version)
+}
+
+func (s *Store) meta(ctx context.Context, sql, key string, args ...any) (domain.TemplateMeta, error) {
+	rows, err := s.pool.Query(ctx, sql, append([]any{key}, args...)...)
 	if err != nil {
 		return domain.TemplateMeta{}, fmt.Errorf("active meta: %w", mapErr(err))
 	}

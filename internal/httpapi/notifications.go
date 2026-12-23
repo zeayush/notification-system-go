@@ -70,16 +70,9 @@ func (req sendRequest) toCommand(headerKey string) (dispatch.SendCommand, error)
 		}
 	}
 
-	var channels []domain.Channel // nil: the template's defaults
-	if req.Channels != nil {
-		channels = make([]domain.Channel, len(req.Channels))
-		for i, name := range req.Channels {
-			ch, err := domain.ParseChannel(name)
-			if err != nil {
-				return dispatch.SendCommand{}, err
-			}
-			channels[i] = ch
-		}
+	channels, err := parseChannels(req.Channels)
+	if err != nil {
+		return dispatch.SendCommand{}, err
 	}
 	priority, err := domain.ParsePriority(req.Priority)
 	if err != nil {
@@ -105,6 +98,23 @@ func (req sendRequest) toCommand(headerKey string) (dispatch.SendCommand, error)
 		SendAt:    req.SendAt,
 		ExpiresAt: req.ExpiresAt,
 	}, nil
+}
+
+// parseChannels parses requested channel names; nil (absent) stays nil, which
+// means the template's defaults.
+func parseChannels(names []string) ([]domain.Channel, error) {
+	if names == nil {
+		return nil, nil
+	}
+	channels := make([]domain.Channel, len(names))
+	for i, name := range names {
+		ch, err := domain.ParseChannel(name)
+		if err != nil {
+			return nil, err
+		}
+		channels[i] = ch
+	}
+	return channels, nil
 }
 
 // decodeData decodes the template data: absent or null is no data; anything

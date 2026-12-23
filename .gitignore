@@ -32,3 +32,7 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Demo and benchmark results (scripts/demo-*.sh, cmd/loadgen)
+demo-out/
+loadgen-out/

@@ -1,6 +1,7 @@
 // Command worker runs the delivery pools, the delayed-queue mover, the repair
-// sweeper (with the daily retention job) and the receipt reconciler;
-// WORKER_ROLES chooses which (PLAN §24.13). It is wiring only.
+// sweeper (with the daily retention job), the receipt reconciler and the
+// broadcast fan-out; WORKER_ROLES chooses which (PLAN §24.13). It is wiring
+// only.
 package main
 
 import (
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"strconv"
@@ -95,6 +97,7 @@ func runWorker() int {
 
 	clk := clock.Real{}
 	st := postgres.New(pool, ids.V7{})
+	queue.SetPriorityIsolation(cfg.PriorityIsolation)
 	q := queue.New(rdb, log)
 	// The reader recreates a missing group by itself (A5); this only saves the
 	// first read the round trip.
@@ -163,6 +166,8 @@ func runWorker() int {
 			StaleAfter:   cfg.Sweep.StaleAfter,
 			Batch:        cfg.Sweep.Batch,
 			PassBudget:   cfg.Sweep.PassBudget,
+			ChunkGrace:   cfg.Fanout.ChunkGrace,
+			ChunkRequeue: cfg.Fanout.ChunkRequeue,
 		}, log, metrics, loops)
 		g.Go(func() error { return sw.Run(gctx) })
 		// Retention is maintenance too: daily, lock-guarded, one replica.
@@ -182,12 +187,18 @@ func runWorker() int {
 		g.Go(func() error { return rc.Run(gctx) })
 		started++
 	}
+	if cfg.Worker.Has(config.RoleFanout) {
+		for _, loop := range fanoutLoops(cfg, st, q, clk, consumer, log, loops, reg) {
+			g.Go(func() error { return loop(gctx) })
+			started++
+		}
+	}
 	if started == 0 {
 		log.Error("nothing to run: every role is off or every pool is sized 0")
 		return 2
 	}
 
-	ops := opsServer(cfg.MetricsAddr, reg, st.Ping, log)
+	ops := opsServer(cfg.MetricsAddr, reg, st.Ping, cfg.PprofEnabled, log)
 	log.Info("worker started", slog.Any("roles", cfg.Worker.Roles), slog.Int("loops", started))
 
 	<-ctx.Done()
@@ -212,11 +223,21 @@ func runWorker() int {
 	return code
 }
 
-// opsServer serves /metrics, /healthz and /readyz on addr until shut down.
+// opsServer serves /metrics, /healthz and /readyz (and /debug/pprof/ when
+// pprofOn) on addr until shut down.
 // A worker without Postgres can't claim or record anything, so /readyz is
 // 503 then; without Redis it still repairs and reconciles, so that's 200.
-func opsServer(addr string, reg *prometheus.Registry, pingPG func(context.Context) error, log *slog.Logger) *http.Server {
+func opsServer(addr string, reg *prometheus.Registry, pingPG func(context.Context) error, pprofOn bool,
+	log *slog.Logger,
+) *http.Server {
 	mux := http.NewServeMux()
+	if pprofOn { // PPROF_ENABLED: the runbook's tuning runs only
+		mux.HandleFunc("GET /debug/pprof/", pprof.Index)
+		mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+	}
 	mux.Handle("GET /metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{Registry: reg}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {

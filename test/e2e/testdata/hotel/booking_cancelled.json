@@ -1,0 +1,12 @@
+{
+  "kind": "booking_cancelled",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "reservation_id": "R-8F3K2Q",
+    "refund_amount_paise": 845000
+  }
+}

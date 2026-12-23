@@ -1,0 +1,1 @@
+{"idempotency_key":"booking-R-8F3K2Q-confirmed","kind":"booking_confirmed","channels":["email","sms"],"to":{"user_id":"guest_42","name":"Asha","email":"asha@example.com","phone":"+919812345678","locale":"en"},"data":{"amount_paise":845000,"check_in":"2027-01-24","reservation_id":"R-8F3K2Q"},"priority":"high","send_at":"2027-01-23T09:00:00Z","expires_at":"2027-01-23T10:00:00Z"}

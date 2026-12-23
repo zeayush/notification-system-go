@@ -79,11 +79,21 @@ type sweepStore interface {
 	// Stale is R5.
 	Stale(ctx context.Context, staleAfter time.Duration, limit int) ([]domain.QueuedRef, error)
 	MarkEnqueued(ctx context.Context, ids []uuid.UUID) error
-	// R6 and R7 (fan-out chunks) come with broadcasts on Day 9.
+
+	// Broadcast chunks (A4). UnenqueuedChunks is R6.
+	UnenqueuedChunks(ctx context.Context, grace, requeueAfter time.Duration, limit int) ([]domain.ChunkRef, error)
+	MarkChunksFanoutEnqueued(ctx context.Context, refs []domain.ChunkRef) error
+	// CommittedChunks is R7; ChunkPending and FinishChunk complete it.
+	CommittedChunks(ctx context.Context, grace time.Duration, limit int) ([]domain.ChunkRef, error)
+	ChunkPending(ctx context.Context, ref domain.ChunkRef) ([]domain.QueuedRef, error)
+	FinishChunk(ctx context.Context, id uuid.UUID, chunkNo int) (dispatched bool, err error)
+	// PendingChunks is the chunk half of the R4 rebuild.
+	PendingChunks(ctx context.Context, after *domain.ChunkRef, limit int) ([]domain.ChunkRef, error)
 }
 
 type sweepQueue interface {
 	Enqueue(ctx context.Context, items []queue.Item) error
+	EnqueueFanout(ctx context.Context, items []queue.FanoutItem) error
 	Delay(ctx context.Context, items []queue.DelayedItem) error
 	Epoch(ctx context.Context) (epoch string, ok bool, err error)
 	InitEpoch(ctx context.Context, candidate string) (string, error)

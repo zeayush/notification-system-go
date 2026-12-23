@@ -40,6 +40,12 @@ type smsFakes struct {
 	hc          *http.Client
 	msg91DLRURL string // "": MSG91 DLRs are not sent
 	twilioToken string // signs Twilio callbacks
+	// callbackBase, if set, replaces the scheme and host of Twilio's
+	// StatusCallback when the sink calls it: in compose the callback names
+	// the public URL (localhost) but the sink must reach the API as lb:8080.
+	// The signature still covers the original URL, which is the one the API
+	// rebuilds from PUBLIC_URL.
+	callbackBase string
 }
 
 func (s *smsFakes) routes(mux *http.ServeMux) {
@@ -123,8 +129,9 @@ func (s *smsFakes) twilio(w http.ResponseWriter, r *http.Request) {
 	}
 	form := url.Values{"MessageSid": {sid}, "MessageStatus": {"delivered"}, "To": {to}}
 	sig := receipts.TwilioSignature(s.twilioToken, callback, form)
+	target := rebase(callback, s.callbackBase)
 	s.later(s.k.get("twilio").DLRDelayMS, func(ctx context.Context) (*http.Request, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, callback, strings.NewReader(form.Encode()))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))
 		if err == nil {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			req.Header.Set("X-Twilio-Signature", sig)
@@ -160,4 +167,19 @@ func randomHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// rebase returns raw with base's scheme and host, or raw unchanged if base is
+// empty or either doesn't parse.
+func rebase(raw, base string) string {
+	if base == "" {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	b, berr := url.Parse(base)
+	if err != nil || berr != nil || b.Host == "" {
+		return raw
+	}
+	u.Scheme, u.Host = b.Scheme, b.Host
+	return u.String()
 }

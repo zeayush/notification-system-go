@@ -891,6 +891,18 @@ Flags: `--users 1000000`, `--seed 42`, `--truncate`, `--batch 50000`.
 
 **Learn:** Gil Tene's talk *How NOT to Measure Latency*. It's the origin of the coordinated-omission term, and it'll change how you read every benchmark.
 
+**Deviation (as built, Day 10):**
+- `cmd/seed`:
+  - It adds `--prefix seed_` and refuses to load over an existing prefix without `--truncate`.
+  - Opt-outs apply to `--optout-category` (`marketing`).
+  - Each batch is one transaction of four COPYs.
+  - Each user comes from its own generator seeded with `(seed, splitmix64(i))`, so every table regenerates the same users without holding them in memory.
+- `cmd/loadgen`:
+  - The probe defaults to **email** with `hold_expiring`, high priority. It must share a channel with the broadcast, which is email + push; SMS would be rate limited and isolated anyway.
+  - The sink's ledger gained `GET /ledger/{id}` with `first_received_at`.
+  - Results go to `<out>/<label>.csv` and `.json`.
+  - The scheduler is `openLoop.run`, tested in `synctest`.
+
 ## `internal/domain/`: pure types
 
 No I/O, no `context`, no JSON tags; standard library and `uuid` only (enforced by `depguard`). Every other package speaks these types.
@@ -3283,6 +3295,21 @@ Real Postgres + Redis, the planner, chunker, finaliser, sweeper and a worker poo
 | `TestEmptyAudience` / `TestAttrsAudience` / `TestUserIDsAudience` | Correct audiences |
 | `TestBackpressure` | High watermark 500 → `XLEN` of bulk streams never exceeds ~500 + one chunk during the run |
 
+**Deviation (as built, Day 9):**
+- **Types live in `domain`.** `Chunk`, `ChunkRef`, `ChunkRecipient`, `ChunkCommit` (was `CommitResult`), `BroadcastProgress` and `Finalised` are in `internal/domain/broadcast.go`, so the store returns domain values and never imports `fanout`. `ChunkCommit.Pending` is `[]domain.QueuedRef`; the chunker turns it into `queue.Item`s.
+- **No `CategoryDefaults`.** `ChunkRecipients` computes the effective preference in SQL with the same expression as `RecipientState`, so there is one rule in one place and no per-broadcast cache. The cost is a subquery per user over the category's three default rows.
+- **`Chunk(ref)`.** The `q:fanout` entry carries only `n` and `c`, so the chunker reads the chunk's seq range with one primary-key lookup.
+- **Fan-out rows use the database clock.** `next_attempt_at` and `enqueued_at` are both `now()` in the insert (A11); the chunker doesn't set them.
+- **Back-pressure is checked before the read**, not after. An entry held while the streams drain would sit pending and be reclaimed by another worker.
+- **`FinishChunk` doesn't lock the notification.** Two workers finishing the last two chunks at once can each see the other's chunk still `COMMITTED`, and neither moves the broadcast to `DISPATCHED`. Locking the row would serialise every finish with every in-flight `CommitChunk`. Instead, the finaliser's fallback (step 2) makes the move within one interval.
+- **Cancel settles only when idle.** `MarkCancelled` moves `CANCELLING → CANCELLED` only once no delivery is active. A `SENDING` row whose attempt fails becomes `RETRY`, and the next pass must still cancel it. It also closes the broadcast's open chunks, so R6 and R7 stop repairing them.
+- **R7 bumps `committed_at`** as it takes a chunk, so a repair that fails is retried after the grace period rather than on every pass. R6 is a plain select followed by `MarkChunksFanoutEnqueued`, like R1.
+- **The R4 rebuild** also rewrites every `PENDING` chunk's `q:fanout` entry (`PendingChunks`, a keyset over the primary key). `COMMITTED` chunks need nothing: `ActivePage` already restores their deliveries, and R7 finishes them.
+- **Index.** `notifications_broadcast_open (status, created_at) WHERE type = 'broadcast' AND status NOT IN ('COMPLETED','CANCELLED')`, in migration `00005`, serves the planner and the finaliser.
+- **Role and config.** A new `WORKER_ROLES` value, `fanout`, runs the planner, chunker and finaliser. The config keys are `FANOUT_CHUNK`, `FANOUT_WORKERS`, `FANOUT_PLAN_POLL`, `FANOUT_HIGH_WATERMARK`, `FANOUT_LOW_WATERMARK`, `FANOUT_FINALISE_EVERY`, `FANOUT_CANCEL_BATCH`, `FANOUT_CHUNK_GRACE` and `FANOUT_CHUNK_REQUEUE`.
+- **Routes.** Creating and cancelling a broadcast need the admin scope. `GET /v1/broadcasts/{id}` works with a send key and is scoped to the caller's own client (A13).
+- **Tests not written as integration tests.** `TestUnsubscribeMidBroadcast` is covered by the worker's claim-time opt-out check (`processor_test.go`), and the audience tests by the store tests (`broadcasts_test.go`). The fan-out integration tests settle deliveries with SQL instead of running worker pools.
+
 ## `internal/provider/`: the sender contract and its middlewares
 
 Each provider gets its own chain, outermost first: **breaker → chaos → rate limit → client**. The breaker sits outside chaos so injected failures open it; the rate limiter sits inside so a request the breaker rejects doesn't consume a token. For SMS, `Failover` sits above the two provider chains. Composition happens in `cmd/worker/senders.go`.
@@ -4718,6 +4745,13 @@ func (c *Client) RegisterDevice(ctx context.Context, userID string, d Device) er
 
 `example_test.go`: `ExampleClient_Send`, shown on pkg.go.dev.
 
+**Deviation (as built, Day 12):**
+- The broadcast status constants are `BroadcastStatus*`, because `BroadcastAccepted` is the response type.
+- `UpsertUser(ctx, id, User)` takes the ID separately.
+- `APIError` also has `Permanent()`.
+- The golden file is `pkg/client/testdata/send_request.golden.json` (`go test -update` rewrites it). The server-side half is `internal/httpapi/client_contract_test.go`, which decodes it strictly through `sendRequest.toCommand`.
+- The root `go.mod` has `require … pkg/client v0.0.0` and a `replace` pointing at `./pkg/client`. The Dockerfile copies `pkg/client/go.mod` before `go mod download`.
+
 ## `test/e2e/`
 
 ### `test/e2e/`
@@ -4733,6 +4767,14 @@ func (c *Client) RegisterDevice(ctx context.Context, userID string, d Device) er
 | `e2e_test.go` | Timelines for a full email round trip (send → open → click via the tracking URLs); SMS with a Twilio-style status callback from the sink; a small broadcast to completion; redrive of a failed delivery |
 
 **Gotchas:** the contract test is the guard for PLAN §16's "maps onto this field for field". Put the hotel's payloads in `testdata/hotel/*.json`, copied from the hotel repo, so a change on either side shows up as a diff in review.
+
+**Deviation (as built):**
+- The tests carry the `e2e` build tag, and `doc.go` documents the package.
+- They run sequentially, because some of them turn the shared sink and chaos knobs.
+- `testdata/hotel/*.json` is generated from the seed templates' `example` data until it can be copied from the hotel repo.
+- The SMS test covers both MSG91's DLR and Twilio's signed callback, the latter after a chaos failover.
+- Redrive uses an SMTP 554 knob, as `smoke.sh` does.
+- CI: `client` runs on every push. `e2e` runs on `main`, nightly and manual runs, and uploads the compose logs on failure. `build` vets the e2e package and validates both compose files.
 
 ## `web/`: web push demo
 
@@ -4793,6 +4835,18 @@ Adds to the dev slice (`deploy/docker-compose.yml`):
 Postgres for benchmarks: `-c shared_buffers=1GB -c max_wal_size=4GB -c checkpoint_timeout=15min -c shared_preload_libraries=pg_stat_statements`. **Keep `synchronous_commit=on`.** The guarantees you're demonstrating rely on commits being durable; a benchmark with it off measures a different system.
 
 Connection budget (PLAN §24.10): 2 API × 15 + 2 workers × 30 = 90 < `max_connections` 200.
+
+**Deviation (as built, Day 10):**
+- The load balancer is `caddy:2.10` (`deploy/Caddyfile`), with active `/readyz` checks every second.
+- Worker metrics are published on `:9090` (worker-1) and `:9092` (worker-2).
+- Prometheus is no longer behind a profile.
+- Compose PUBLIC_URL stays browser-facing (`localhost:8080`). The sink therefore gained `-callback-base http://lb:8080`, which moves Twilio's StatusCallback to `lb` while signing the original URL, the one the API rebuilds from PUBLIC_URL.
+- Make targets: `up-all`, `bench` and `down-all`.
+- `PRIORITY_ISOLATION` and `PPROF_ENABLED` are built as config:
+  - `queue.SetPriorityIsolation` is set once at start-up.
+  - `StreamFor` sends high to bulk when isolation is off.
+  - Pools read `queue.PoolStream`, which ignores the switch, so the high pools sit idle.
+  - pprof is served on the worker's metrics listener.
 
 ### `deploy/prometheus.yml` + `deploy/rules.yml`
 
@@ -4874,6 +4928,14 @@ Takes the broadcast ID as `:bid`.
    - **Never sent:** deliveries that resolved to `PENDING` and ended neither `SENT+` nor `FAILED`/`EXPIRED`. Must be **0** after completion.
    - **Duplicates:** ledger count > 1. Expected small and non-zero after chaos; print the number and the `stale_outcome` event count next to it (A1), so the blog can explain where each duplicate came from.
    - **Unknown:** ledger IDs not in Postgres. Must be 0.
+
+**Deviation (as built, Days 10–11):**
+- `crosscheck.sh <notification id>` is scoped to one notification. Push ledger keys are `delivery_id:token`, so they're split before joining. It prints a `CROSSCHECK missing=… never_sent=… duplicates=… unknown=… stale_outcomes=…` line for the demos to read.
+- `invariants.sql` also checks that suppressed addresses got nothing.
+- The demos broadcast a **marketing** template, `scripts/templates/weekend_offer.json`. `lib.sh`'s `ensure_template` creates it through the API, because the seed's opt-outs are for `marketing` and no hotel template is in that category.
+- `demo-unsubscribe.sh` slows email with the sink's SMTP latency knob. It then unsubscribes the last user in line while that user's delivery is still PENDING, so the skip comes from the worker's claim-time preference check, not from planning.
+- `demo-broadcast.sh` runs a built loadgen binary, because `go run` doesn't pass SIGTERM on to the probe.
+- The runbook is a file after all: `docs/runbook.md`. It covers setup, the live demo, the tuning loop, the isolation experiment, the chaos matrix and the results tables.
 
 ## `docs/blog/`
 

@@ -1,0 +1,17 @@
+{
+  "kind": "booking_held",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "amount_paise": 845000,
+    "pay_link": "https://hotel.example/pay/R-8F3K2Q",
+    "hold_expires_at": "2027-01-10T18:30:00Z",
+    "hotel_name": "Seaview Residency"
+  }
+}

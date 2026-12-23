@@ -13,6 +13,7 @@ package queue
 
 import (
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,15 +32,41 @@ const (
 	// Redis is new or was wiped, and the sweeper must rebuild (A3).
 	KeyEpoch = "q:epoch"
 
-	fieldDelivery = "d" // the one field of a delivery stream entry
+	fieldDelivery     = "d" // the one field of a delivery stream entry
+	fieldNotification = "n" // StreamFanout: the broadcast
+	fieldChunk        = "c" // StreamFanout: the chunk number
 )
 
 // writeChunk bounds one pipeline or variadic command, so a 3,000-row fan-out
 // chunk doesn't become one huge request that blocks Redis.
 const writeChunk = 500
 
-// StreamFor names the stream for a channel and priority: "q:sms:high".
+// isolationOff is the runbook's isolation experiment (config
+// PRIORITY_ISOLATION=false). The zero value keeps isolation on. It is set once
+// at startup, before any goroutine enqueues; every process that enqueues
+// (api and worker) must agree on it.
+var isolationOff atomic.Bool
+
+// SetPriorityIsolation turns priority isolation on (the default) or off. Off,
+// StreamFor sends high-priority items to the bulk stream, so an OTP queues
+// behind a broadcast and the high pools sit idle.
+func SetPriorityIsolation(on bool) { isolationOff.Store(!on) }
+
+// StreamFor names the stream an item for a channel and priority goes on:
+// "q:sms:high".
 func StreamFor(ch domain.Channel, p domain.Priority) string {
+	if p == domain.PriorityHigh && isolationOff.Load() {
+		p = domain.PriorityBulk
+	}
+	return streamName(ch, p)
+}
+
+// PoolStream names the stream the pool for a channel and priority reads. It
+// ignores the isolation experiment, so with isolation off the high pools read
+// an empty stream.
+func PoolStream(ch domain.Channel, p domain.Priority) string { return streamName(ch, p) }
+
+func streamName(ch domain.Channel, p domain.Priority) string {
 	return "q:" + string(ch) + ":" + string(p)
 }
 
@@ -49,7 +76,7 @@ func DeliveryStreams() []string {
 	var out []string
 	for _, ch := range domain.DeliverableChannels() {
 		for _, p := range []domain.Priority{domain.PriorityHigh, domain.PriorityBulk} {
-			out = append(out, StreamFor(ch, p))
+			out = append(out, streamName(ch, p))
 		}
 	}
 	return out
@@ -71,6 +98,18 @@ type DelayedItem struct {
 type Msg struct {
 	StreamID   string // the entry ID, needed to ack it
 	DeliveryID uuid.UUID
+}
+
+// FanoutItem is one broadcast chunk to expand into deliveries.
+type FanoutItem struct {
+	NotificationID uuid.UUID
+	ChunkNo        int
+}
+
+// FanoutMsg is a StreamFanout entry read by a chunk worker.
+type FanoutMsg struct {
+	StreamID string
+	FanoutItem
 }
 
 // Queue is the Redis side of the system. It is safe for concurrent use.

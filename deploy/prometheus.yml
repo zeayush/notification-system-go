@@ -1,7 +1,8 @@
-# Scrapes the API and the worker. Until Day 10 puts them in compose they
-# run on the host (make run-api / run-worker), reached through
-# host.docker.internal; Day 10 switches the targets to the compose services.
-# 5s for demos; production would use 15–30s.
+# Scrapes both APIs and both workers by their compose names
+# (deploy/docker-compose.yml). 5s for demos; production would use 15–30s.
+#
+# Every worker with the mover role reports queue depth (queue/collector.go),
+# and in compose both have it: aggregate depth with max, not sum.
 global:
   scrape_interval: 5s
   evaluation_interval: 5s
@@ -13,11 +14,10 @@ scrape_configs:
   - job_name: api
     metrics_path: /metrics
     static_configs:
-      - targets: ["host.docker.internal:8080"]
+      - targets: ["api-1:8080", "api-2:8080"]
 
-  # METRICS_ADDR (:9090 by default). Queue depth comes only from the worker
-  # with the mover role (queue/collector.go), so sums don't double count.
+  # METRICS_ADDR (:9090 in the containers).
   - job_name: worker
     metrics_path: /metrics
     static_configs:
-      - targets: ["host.docker.internal:9090"]
+      - targets: ["worker-1:9090", "worker-2:9090"]

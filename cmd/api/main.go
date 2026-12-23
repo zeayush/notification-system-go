@@ -24,6 +24,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/config"
 	"github.com/zeayush/notification-system-go/internal/dispatch"
 	"github.com/zeayush/notification-system-go/internal/domain"
+	"github.com/zeayush/notification-system-go/internal/fanout"
 	"github.com/zeayush/notification-system-go/internal/httpapi"
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
 	"github.com/zeayush/notification-system-go/internal/platform/ids"
@@ -105,8 +106,10 @@ func run() int {
 	})
 	// The API only writes to streams (XADD creates them); the workers create
 	// the consumer groups.
+	queue.SetPriorityIsolation(cfg.PriorityIsolation)
 	q := queue.New(rdb, log)
-	sender := dispatch.New(runTx, st, q, template.NewCatalog(st, clock.Real{}),
+	catalog := template.NewCatalog(st, clock.Real{})
+	sender := dispatch.New(runTx, st, q, catalog,
 		clock.Real{}, ids.V7{}, log, dispatch.NewMetrics(reg), dispatch.Config{
 			Horizon:     cfg.Sweep.Horizon,
 			MaxAttempts: cfg.Retry.MaxAttempts,
@@ -114,6 +117,11 @@ func run() int {
 			PhoneRegion: cfg.PhoneDefaultRegion,
 			Encode:      httpapi.EncodeAccepted,
 		})
+	// Broadcasts touch no Redis on accept: the worker's planner takes them.
+	broadcaster := fanout.New(st, catalog, clock.Real{}, ids.V7{}, fanout.NewMetrics(reg), fanout.Config{
+		MaxSendAt: dispatch.DefaultMaxSendAt,
+		Encode:    httpapi.EncodeBroadcastAccepted,
+	})
 
 	rcpt := receipts.New(st, clock.Real{}, log, receipts.NewMetrics(reg))
 	demo, err := demoPage(cfg.Demo)
@@ -145,6 +153,7 @@ func run() int {
 		ChaosProviders: config.ProviderNames(),
 		DeadLetters:    st,
 		Redrive:        dispatch.NewRedriver(st, q, log),
+		Broadcasts:     broadcaster,
 		RequestTimeout: cfg.RequestTimeout,
 		PhoneRegion:    cfg.PhoneDefaultRegion,
 		Clock:          clock.Real{},

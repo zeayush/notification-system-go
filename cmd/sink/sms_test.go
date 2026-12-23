@@ -138,3 +138,16 @@ func TestSMSSink_KnobFailsOver(t *testing.T) {
 		t.Fatalf("res %+v, err %v", res, err)
 	}
 }
+
+func TestRebase(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ raw, base, want string }{
+		{"http://localhost:8080/webhooks/twilio/status?d=x", "http://lb:8080", "http://lb:8080/webhooks/twilio/status?d=x"},
+		{"https://abc.trycloudflare.com/webhooks/twilio/status?d=x", "", "https://abc.trycloudflare.com/webhooks/twilio/status?d=x"},
+		{"http://localhost:8080/p", "not a url", "http://localhost:8080/p"},
+	} {
+		if got := rebase(c.raw, c.base); got != c.want {
+			t.Errorf("rebase(%q, %q) = %q, want %q", c.raw, c.base, got, c.want)
+		}
+	}
+}

@@ -1,7 +1,91 @@
-# Day 1: the dev slice (dependencies + the one-shot migrate job).
-# Day 10 adds api, worker, sink, lb and prometheus (IMPLEMENTATION_PLAN.md).
-# Every port is published on 127.0.0.1 only.
+# The whole system on one machine (PLAN §3, §18).
+#
+#   make up        dev slice only: postgres, redis, mailpit (apps run on the host)
+#   make up-all    everything below: 2 APIs behind lb, 2 workers, sink, prometheus
+#   make bench     up-all with compose.bench.yml: every provider is the sink
+#
+# Every port is published on 127.0.0.1 only. Secrets come from the
+# environment (the Makefile exports .env); the webhook secrets default to
+# values that only the local fakes use.
+#
+# Connection budget (PLAN §24.10): 2 APIs × 15 + 2 workers × 30 = 90 of
+# max_connections 200.
 name: notify
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://notify:notify@postgres:5432/notify?sslmode=disable
+  REDIS_URL: redis://redis:6379/0
+  LOG_FORMAT: json
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  # Browser-facing: tracking and unsubscribe links. The sink reaches the API
+  # as lb:8080 instead (its -callback-base).
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+  TRACKING_KEYS: ${TRACKING_KEYS:-}
+  TRACKING_ACTIVE_KID: ${TRACKING_ACTIVE_KID:-}
+  MSG91_WEBHOOK_SECRET: ${MSG91_WEBHOOK_SECRET:-compose-dlr-secret}
+  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-compose-twilio-token}
+  PRIORITY_ISOLATION: ${PRIORITY_ISOLATION:-true}
+  DEMO_ENABLED: ${DEMO_ENABLED:-false}
+  DEMO_API_KEY: ${DEMO_API_KEY:-}
+  FIREBASE_API_KEY: ${FIREBASE_API_KEY:-}
+  FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+  FIREBASE_MESSAGING_SENDER_ID: ${FIREBASE_MESSAGING_SENDER_ID:-}
+  FIREBASE_APP_ID: ${FIREBASE_APP_ID:-}
+  FIREBASE_VAPID_KEY: ${FIREBASE_VAPID_KEY:-}
+
+x-api: &api
+  build:
+    context: ..
+    args:
+      CMD: api
+  environment:
+    <<: *app-env
+    HTTP_ADDR: :8080
+    PG_MAX_CONNS: "15"
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "/app", "healthcheck"] # distroless: no shell, no curl
+    interval: 2s
+    timeout: 2s
+    retries: 30
+  restart: unless-stopped
+
+x-worker: &worker
+  build:
+    context: ..
+    args:
+      CMD: worker
+  environment: &worker-env
+    <<: *app-env
+    WORKER_ROLES: ${WORKER_ROLES:-all}
+    METRICS_ADDR: :9090
+    PG_MAX_CONNS: "30"
+    PG_STATEMENT_TIMEOUT: 60s
+    PPROF_ENABLED: ${PPROF_ENABLED:-false}
+    SINK_URL: http://sink:8090
+    # Dev: email to Mailpit; push and SMS to the sink's FCM, MSG91 and
+    # Twilio fakes. compose.bench.yml moves email to the sink too.
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
+    SMTP_TLS: none
+    FCM_ENDPOINT: http://sink:8090
+    FCM_PROJECT_ID: ${FCM_PROJECT_ID:-local}
+    MSG91_BASE_URL: http://sink:8090
+    TWILIO_BASE_URL: http://sink:8090
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+    sink:
+      condition: service_started
+  # SIGTERM drains within 25s (cmd/worker); give it a little more.
+  stop_grace_period: 30s
+  restart: unless-stopped
 
 services:
   postgres:
@@ -40,8 +124,8 @@ services:
       - "127.0.0.1:1025:1025" # SMTP
       - "127.0.0.1:8025:8025" # UI
 
-  # One-shot: migrations + admin bootstrap (A14). api/worker wait for it to
-  # complete with `service_completed_successfully` once they join (Day 10).
+  # One-shot: migrations + admin bootstrap (A14). The apps start only after it
+  # completed, so replicas never race migrations.
   migrate:
     build:
       context: ..
@@ -50,24 +134,84 @@ services:
     environment:
       DATABASE_URL: postgres://notify:notify@postgres:5432/notify?sslmode=disable
       ADMIN_BOOTSTRAP_KEY: ${ADMIN_BOOTSTRAP_KEY:-}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+      DEMO_API_KEY: ${DEMO_API_KEY:-}
       LOG_FORMAT: json
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
-  # `docker compose --profile obs up -d prometheus`: UI on :9091.
+  api-1:
+    <<: *api
+  api-2:
+    <<: *api
+
+  # The only way in: round robin over both APIs, with active health checks
+  # on /readyz, so a draining replica (A17) stops getting traffic.
+  lb:
+    image: caddy:2.10
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+
+  worker-1:
+    <<: *worker
+    ports:
+      - "127.0.0.1:9090:9090" # metrics, pprof
+  worker-2:
+    <<: *worker
+    ports:
+      - "127.0.0.1:9092:9090"
+
+  # The fake providers and their ledger (cmd/sink). Delivery reports go to
+  # the API through lb.
+  sink:
+    build:
+      context: ..
+      args:
+        CMD: sink
+    command:
+      - -addr=:8090
+      - -smtp-addr=:2525
+      - -msg91-dlr-url=http://lb:8080/webhooks/msg91/${MSG91_WEBHOOK_SECRET:-compose-dlr-secret}
+      - -twilio-token=${TWILIO_AUTH_TOKEN:-compose-twilio-token}
+      - -callback-base=http://lb:8080
+    ports:
+      - "127.0.0.1:8090:8090" # ledger, knobs (scripts/crosscheck.sh, loadgen otp-probe)
+    restart: unless-stopped
+
+  # UI on :9091 (:9090 is worker-1's metrics).
   prometheus:
     image: prom/prometheus:v3.5.0
-    profiles: ["obs"]
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.listen-address=:9090"]
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./rules.yml:/etc/prometheus/rules.yml:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway" # the apps run on the host until Day 10
     ports:
-      - "127.0.0.1:9091:9090" # :9090 is the worker's METRICS_ADDR
+      - "127.0.0.1:9091:9090"
+
+  # Stretch (Day 12): `docker compose --profile grafana up -d grafana`, UI on :3000.
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: ["grafana"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
 
 volumes:
   pgdata:

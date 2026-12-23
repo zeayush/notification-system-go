@@ -4,8 +4,7 @@
 // "Parse, don't validate": after Load returns, the rest of the program can't see
 // an invalid configuration.
 //
-// Sections for later components (fan-out) are added with the code that reads
-// them.
+// Each section is added with the code that reads it.
 package config
 
 import (
@@ -63,6 +62,13 @@ type Config struct {
 	RequestTimeout time.Duration
 	// PhoneDefaultRegion parses numbers given without a country code ("IN").
 	PhoneDefaultRegion string
+	// PriorityIsolation keeps high-priority deliveries on their own streams
+	// (the default). Off, they share the bulk streams: the runbook's
+	// isolation experiment, never a production setting.
+	PriorityIsolation bool
+	// PprofEnabled serves net/http/pprof on the worker's METRICS_ADDR, for
+	// the tuning runs.
+	PprofEnabled bool
 
 	PG        PGConfig
 	Redis     RedisConfig
@@ -77,6 +83,7 @@ type Config struct {
 	Breaker   BreakerConfig
 	Receipts  ReceiptsConfig
 	Retention RetentionConfig
+	Fanout    FanoutConfig
 
 	// AdminBootstrapKey, if set, is the key cmd/migrate gives the first admin client.
 	AdminBootstrapKey Secret
@@ -147,15 +154,40 @@ const (
 	// RoleReconciler applies receipts parked before their delivery caught up
 	// (A22).
 	RoleReconciler = "reconciler"
+	// RoleFanout runs the broadcast planner, chunk workers and finaliser.
+	RoleFanout = "fanout"
 )
 
 // Roles returns every valid role, channel roles first.
 func Roles() []string {
-	out := make([]string, 0, 6)
+	out := make([]string, 0, 7)
 	for _, ch := range domain.DeliverableChannels() {
 		out = append(out, string(ch))
 	}
-	return append(out, RoleMover, RoleSweeper, RoleReconciler)
+	return append(out, RoleMover, RoleSweeper, RoleReconciler, RoleFanout)
+}
+
+// FanoutConfig configures broadcasts (PLAN §9).
+type FanoutConfig struct {
+	// Chunk is the most users in one chunk.
+	Chunk int
+	// PlanPoll is how often the planner looks for due broadcasts.
+	PlanPoll time.Duration
+	// Workers is how many chunks one process expands at once.
+	Workers int
+	// HighWatermark and LowWatermark (entries summed over the bulk streams):
+	// chunk workers pause at the first and resume at the second.
+	HighWatermark int64
+	LowWatermark  int64
+	// FinaliseEvery is the finaliser's interval; CancelBatch the deliveries it
+	// cancels per statement.
+	FinaliseEvery time.Duration
+	CancelBatch   int
+	// ChunkGrace is how old an unfinished chunk must be before the sweeper
+	// repairs it (R6, R7); ChunkRequeue how long before R6 rewrites the entry
+	// of a chunk that still hasn't run.
+	ChunkGrace   time.Duration
+	ChunkRequeue time.Duration
 }
 
 // PoolKey names one worker pool: there is one per channel and priority, each
@@ -391,6 +423,8 @@ func Load(getenv func(string) string) (Config, error) {
 		ShutdownDrain:      r.dur("SHUTDOWN_DRAIN", 5*time.Second),
 		RequestTimeout:     r.dur("REQUEST_TIMEOUT", 5*time.Second),
 		PhoneDefaultRegion: r.str("PHONE_DEFAULT_REGION", "IN"),
+		PriorityIsolation:  r.bool("PRIORITY_ISOLATION", true),
+		PprofEnabled:       r.bool("PPROF_ENABLED", false),
 		PG: PGConfig{
 			URL:              r.requiredSecret("DATABASE_URL"),
 			MaxConns:         int32(r.int("PG_MAX_CONNS", 15)), //nolint:gosec // range-checked in validate
@@ -499,6 +533,17 @@ func Load(getenv func(string) string) (Config, error) {
 			Responses: r.dur("RETENTION_RESPONSES", 7*24*time.Hour),
 			Batch:     r.int("RETENTION_BATCH", 10_000),
 		},
+		Fanout: FanoutConfig{
+			Chunk:         r.int("FANOUT_CHUNK", 1000),
+			PlanPoll:      r.dur("FANOUT_PLAN_POLL", time.Second),
+			Workers:       r.int("FANOUT_WORKERS", 4),
+			HighWatermark: int64(r.int("FANOUT_HIGH_WATERMARK", 200_000)),
+			LowWatermark:  int64(r.int("FANOUT_LOW_WATERMARK", 50_000)),
+			FinaliseEvery: r.dur("FANOUT_FINALISE_EVERY", 10*time.Second),
+			CancelBatch:   r.int("FANOUT_CANCEL_BATCH", 10_000),
+			ChunkGrace:    r.dur("FANOUT_CHUNK_GRACE", 30*time.Second),
+			ChunkRequeue:  r.dur("FANOUT_CHUNK_REQUEUE", time.Hour),
+		},
 		AdminBootstrapKey: r.secret("ADMIN_BOOTSTRAP_KEY"),
 	}
 	if c.SMS.Secondary == "none" {
@@ -570,6 +615,7 @@ func (c Config) validate() []error {
 	errs = append(errs, c.Breaker.validate()...)
 	errs = append(errs, c.Receipts.validate()...)
 	errs = append(errs, c.Retention.validate()...)
+	errs = append(errs, c.Fanout.validate()...)
 	for key, s := range map[string]Secret{"DATABASE_URL": c.PG.URL, "REDIS_URL": c.Redis.URL} {
 		if s == "" {
 			continue // a missing required value is already reported
@@ -849,6 +895,40 @@ func (r RetentionConfig) validate() []error {
 	}
 	if r.Batch < 1 || r.Batch > 100_000 {
 		errs = append(errs, fmt.Errorf("RETENTION_BATCH: want 1–100000, got %d", r.Batch))
+	}
+	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
+	return errs
+}
+
+func (f FanoutConfig) validate() []error {
+	var errs []error
+	bad := func(key, format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%s: "+format, append([]any{key}, args...)...))
+	}
+	if f.Chunk < 1 || f.Chunk > 10_000 {
+		bad("FANOUT_CHUNK", "want 1–10000, got %d", f.Chunk)
+	}
+	if f.Workers < 1 || f.Workers > 64 {
+		bad("FANOUT_WORKERS", "want 1–64, got %d", f.Workers)
+	}
+	if f.HighWatermark < 1 {
+		bad("FANOUT_HIGH_WATERMARK", "must be positive")
+	}
+	if f.LowWatermark < 0 || f.LowWatermark >= f.HighWatermark {
+		bad("FANOUT_LOW_WATERMARK", "want 0 or more, below FANOUT_HIGH_WATERMARK (%d), got %d", f.HighWatermark, f.LowWatermark)
+	}
+	if f.CancelBatch < 1 || f.CancelBatch > 100_000 {
+		bad("FANOUT_CANCEL_BATCH", "want 1–100000, got %d", f.CancelBatch)
+	}
+	for key, d := range map[string]time.Duration{
+		"FANOUT_PLAN_POLL": f.PlanPoll, "FANOUT_FINALISE_EVERY": f.FinaliseEvery, "FANOUT_CHUNK_GRACE": f.ChunkGrace,
+	} {
+		if d <= 0 {
+			bad(key, "must be positive")
+		}
+	}
+	if f.ChunkRequeue < 2*f.ChunkGrace {
+		bad("FANOUT_CHUNK_REQUEUE", "must be at least twice FANOUT_CHUNK_GRACE (%v), got %v", f.ChunkGrace, f.ChunkRequeue)
 	}
 	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
 	return errs

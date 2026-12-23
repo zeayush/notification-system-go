@@ -65,6 +65,9 @@ type Deps struct {
 	DeadLetters DeadLetters
 	Redrive     Redriver
 
+	// Broadcasts, if set, serves /v1/broadcasts.
+	Broadcasts Broadcaster
+
 	// RequestTimeout is the per-request context deadline (default 5s).
 	RequestTimeout time.Duration
 	// PhoneRegion parses numbers without a country code (default "IN").
@@ -177,6 +180,15 @@ func (s *Server) routes(d Deps) http.Handler {
 	mux.Handle("POST /v1/templates/{key}/versions", admin(h.createVersion))
 	mux.Handle("POST /v1/templates/{key}/publish", admin(h.publishTemplate))
 	mux.Handle("POST /v1/templates/{key}/preview", admin(h.previewTemplate))
+
+	// Broadcasts (PLAN §9): creating and cancelling one is an operator's act;
+	// progress is readable with a send key, scoped to its own client (A13).
+	if d.Broadcasts != nil {
+		b := &broadcasts{svc: d.Broadcasts, errs: e}
+		mux.Handle("POST /v1/broadcasts", admin(b.create))
+		mux.Handle("GET /v1/broadcasts/{id}", send(b.progress))
+		mux.Handle("POST /v1/broadcasts/{id}/cancel", admin(b.cancel))
+	}
 
 	// Tracking (PLAN §14): unauthenticated, the signed token is the credential.
 	if d.Receipts != nil {

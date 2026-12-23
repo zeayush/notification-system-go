@@ -17,6 +17,9 @@ type MetaStore interface {
 	// ActiveMeta returns domain.ErrTemplateNotFound if the key is unknown or
 	// nothing is published.
 	ActiveMeta(ctx context.Context, key string) (domain.TemplateMeta, error)
+	// VersionMeta is the same for one version, published or not;
+	// domain.ErrTemplateNotFound if it doesn't exist.
+	VersionMeta(ctx context.Context, key string, version int) (domain.TemplateMeta, error)
 }
 
 // AdminStore manages templates and their versions.

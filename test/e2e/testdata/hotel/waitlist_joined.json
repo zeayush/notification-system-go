@@ -1,0 +1,13 @@
+{
+  "kind": "waitlist_joined",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "hotel_name": "Seaview Residency"
+  }
+}

@@ -1,5 +1,6 @@
 SHELL        := /bin/bash
 COMPOSE      := docker compose -f deploy/docker-compose.yml
+BENCH        := $(COMPOSE) -f deploy/compose.bench.yml
 GO_TEST_FLAGS := -race -shuffle=on -count=1
 
 # Load .env (if present) into the environment of every recipe.
@@ -71,6 +72,81 @@ tidy: ## go mod tidy, then fail if go.mod or go.sum changed
 	go mod tidy
 	git diff --exit-code go.mod go.sum
 
+.PHONY: test-client
+test-client: ## The SDK module on its own (pkg/client)
+	cd pkg/client && go test -race -shuffle=on -count=1 ./...
+
+.PHONY: e2e
+e2e: ## End-to-end tests: the bench stack, driven through pkg/client (test/e2e)
+	$(BENCH) up -d --build
+	$(wait_ready)
+	go test -tags e2e -count=1 -v ./test/e2e/...
+
 .PHONY: smoke
 smoke: ## Done-when checks so far: compose + migrate + API + sink + worker + curl
 	bash scripts/smoke.sh
+
+# --- the whole system in compose (Day 10) -------------------------------------
+
+define wait_ready
+	@for _ in $$(seq 120); do curl -fsS http://127.0.0.1:8080/readyz >/dev/null 2>&1 && exit 0; sleep 1; done; \
+	  echo "API not ready on :8080 after 120s (docker compose logs api-1)"; exit 1
+endef
+
+.PHONY: up-all
+up-all: ## Everything in compose: 2 APIs behind lb on :8080, 2 workers, sink, prometheus (:9091)
+	$(COMPOSE) up -d --build
+	$(wait_ready)
+
+.PHONY: bench
+bench: ## up-all with every provider pointed at the sink (deploy/compose.bench.yml)
+	$(BENCH) up -d --build
+	$(wait_ready)
+
+.PHONY: down-all
+down-all: ## Stop everything, volumes included (a clean slate for the next run)
+	$(COMPOSE) --profile grafana down -v
+
+.PHONY: seed
+seed: ## Load users: SEED_FLAGS="--users 1000000 --truncate" (default 1M, seed 42)
+	go run ./cmd/seed $(SEED_FLAGS)
+
+.PHONY: loadgen
+loadgen: ## Open-loop transactional load against lb: LOADGEN_FLAGS="-rate 500 -duration 2m"
+	go run ./cmd/loadgen rps -key "$$ADMIN_BOOTSTRAP_KEY" $(LOADGEN_FLAGS)
+
+.PHONY: probe
+probe: ## OTP latency probe until Ctrl-C: PROBE_FLAGS="-label idle"
+	go run ./cmd/loadgen otp-probe -key "$$ADMIN_BOOTSTRAP_KEY" $(PROBE_FLAGS)
+
+.PHONY: invariants
+invariants: ## Broadcast invariants: make invariants BID=<broadcast id>
+	@test -n "$(BID)" || { echo "usage: make invariants BID=<broadcast id>"; exit 2; }
+	$(COMPOSE) exec -T postgres psql -X -U notify -d notify -v bid=$(BID) < scripts/invariants.sql
+
+.PHONY: crosscheck
+crosscheck: ## Postgres vs the sink's ledger: make crosscheck BID=<id>
+	@test -n "$(BID)" || { echo "usage: make crosscheck BID=<notification id>"; exit 2; }
+	bash scripts/crosscheck.sh $(BID)
+
+# --- demos (Day 11): each narrates, waits, and exits 0 only if it passed -------
+
+.PHONY: demo
+demo: ## Phone + SMS + email from one send (real providers, see the runbook)
+	bash scripts/demo.sh
+
+.PHONY: demo-failover
+demo-failover: ## MSG91 fails → Twilio takes over → breaker closes again
+	bash scripts/demo-failover.sh
+
+.PHONY: demo-broadcast
+demo-broadcast: ## 1M broadcast with the OTP probe running alongside
+	bash scripts/demo-broadcast.sh
+
+.PHONY: demo-redis-loss
+demo-redis-loss: ## Redis wiped mid-broadcast: 0 missing, duplicates counted
+	bash scripts/demo-redis-loss.sh
+
+.PHONY: demo-unsubscribe
+demo-unsubscribe: ## Unsubscribe mid-broadcast: the rest of that user's deliveries are skipped
+	bash scripts/demo-unsubscribe.sh

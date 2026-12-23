@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *" # nightly: the e2e job
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -28,6 +30,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go mod tidy
+      - run: cd pkg/client && go mod tidy
       - run: go run mvdan.cc/gofumpt@latest -w .
       - run: go run golang.org/x/tools/cmd/goimports@latest -local github.com/zeayush/notification-system-go -w .
       - name: diff
@@ -53,8 +56,12 @@ jobs:
       - run: go mod tidy
       - run: go build ./...
       - run: go vet ./...
+      - name: e2e tests compile
+        run: go vet -tags e2e ./test/e2e/...
       - name: bash scripts parse
         run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: compose files
+        run: docker compose -f deploy/docker-compose.yml -f deploy/compose.bench.yml config -q
       - name: prometheus config and rules
         run: |
           docker run --rm --entrypoint promtool -v "$PWD/deploy:/etc/prometheus:ro" prom/prometheus:v3.5.0 \
@@ -94,6 +101,24 @@ jobs:
         with:
           version: latest # pin a v2.x release once the build is green
 
+  # The SDK on its own: no replace directive, standard library only, so this
+  # proves the module builds for an importer (A15).
+  client:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pkg/client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pkg/client/go.mod
+      - run: go mod tidy && git diff --exit-code go.mod
+      - run: go vet ./...
+      - run: go test -race -shuffle=on -count=1 ./...
+        env:
+          GOFLAGS: -mod=mod
+
   vuln:
     runs-on: ubuntu-latest
     steps:
@@ -123,3 +148,31 @@ jobs:
             echo "::group::$f"; tail -200 "$f" 2>/dev/null || true; echo "::endgroup::"
           done
           docker compose -f deploy/docker-compose.yml logs --tail 200 || true
+
+  # The whole system in compose, driven through pkg/client (test/e2e). On
+  # main and nightly only: it builds every image and takes a few minutes.
+  e2e:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy
+      - name: secrets for this run
+        run: |
+          echo "ADMIN_BOOTSTRAP_KEY=$(go run ./cmd/migrate keygen)" >> "$GITHUB_ENV"
+          echo "TRACKING_KEYS=1:$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >> "$GITHUB_ENV"
+      - run: make e2e
+      - name: compose logs on failure
+        if: failure()
+        run: |
+          docker compose -f deploy/docker-compose.yml logs --no-color > compose.log || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: compose-logs
+          path: compose.log

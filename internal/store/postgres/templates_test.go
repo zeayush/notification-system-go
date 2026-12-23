@@ -190,11 +190,29 @@ func TestPublishAndActiveMeta(t *testing.T) {
 		t.Errorf("unknown = %v, want ErrTemplateNotFound", err)
 	}
 
+	// A pinned version stays readable after a newer one is published.
+	if _, err := st.CreateVersion(ctx, "booking_confirmed", sources()[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Publish(ctx, "booking_confirmed", 2); err != nil {
+		t.Fatal(err)
+	}
+	v1, err := st.VersionMeta(ctx, "booking_confirmed", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v1.ActiveVersion != 1 || len(v1.Channels) != 2 {
+		t.Errorf("v1 meta = %+v, want version 1 with both channels", v1)
+	}
+	if _, err := st.VersionMeta(ctx, "booking_confirmed", 9); !errors.Is(err, domain.ErrTemplateNotFound) {
+		t.Errorf("unknown version = %v, want ErrTemplateNotFound", err)
+	}
+
 	info, err := st.Template(ctx, "booking_confirmed")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.ActiveVersion != 1 || !slices.Equal(info.Versions, []int{1}) {
+	if info.ActiveVersion != 2 || !slices.Equal(info.Versions, []int{1, 2}) {
 		t.Errorf("info = %+v", info)
 	}
 }

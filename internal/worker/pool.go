@@ -73,7 +73,7 @@ func NewPool(cfg PoolConfig, consumerPrefix string, st deliveryStore, s streams,
 	if cfg.Size < 1 || cfg.Batch < 1 || cfg.Block <= 0 || cfg.Lease <= 0 || cfg.ReclaimEvery <= 0 || cfg.ReclaimIdle <= 0 {
 		panic(fmt.Sprintf("worker.NewPool: invalid config %+v", cfg))
 	}
-	stream := queue.StreamFor(cfg.Channel, cfg.Priority)
+	stream := queue.PoolStream(cfg.Channel, cfg.Priority)
 	return &Pool{
 		cfg:      cfg,
 		stream:   stream,

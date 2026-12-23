@@ -1,0 +1,14 @@
+{
+  "kind": "checkin_reminder",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "checkin_time": "2:00 PM",
+    "hotel_name": "Seaview Residency"
+  }
+}

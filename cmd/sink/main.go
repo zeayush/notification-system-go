@@ -17,6 +17,7 @@
 //	GET  /fcm/messages/{id}     the FCM messages for a delivery ID
 //	GET  /ledger/summary        {received, unique, duplicates}
 //	GET  /ledger/export         CSV delivery_id,count
+//	GET  /ledger/{id}           {delivery_id, count, first_received_at}
 //	POST /ledger/reset
 //	GET  /knobs                 every knob
 //	POST /knobs/{provider}      {latency_ms, error_rate, error_status, dlr_delay_ms}
@@ -42,6 +43,7 @@ func main() {
 	smtpAddr := flag.String("smtp-addr", ":2525", `SMTP listen address ("" disables it)`)
 	msg91DLR := flag.String("msg91-dlr-url", "", `where MSG91 delivery reports go: the API's /webhooks/msg91/{secret} ("" sends none)`)
 	twilioToken := flag.String("twilio-token", "sink", "Twilio auth token that signs status callbacks (TWILIO_AUTH_TOKEN)")
+	callbackBase := flag.String("callback-base", "", `scheme and host to call Twilio's StatusCallback on, e.g. http://lb:8080 ("" calls it as given)`)
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil)).With("service", "sink")
 
@@ -54,7 +56,7 @@ func main() {
 	fcmRoutes(mux, l, k, newFCMBox())
 	(&smsFakes{
 		l: l, k: k, log: log, hc: &http.Client{Timeout: dlrTimeout},
-		msg91DLRURL: *msg91DLR, twilioToken: *twilioToken,
+		msg91DLRURL: *msg91DLR, twilioToken: *twilioToken, callbackBase: *callbackBase,
 	}).routes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 

@@ -1,0 +1,17 @@
+# The load balancer in front of api-1 and api-2 (deploy/docker-compose.yml).
+# /readyz is 503 while a replica drains (A17) or has no Postgres, so active
+# health checks take it out of rotation before its listener closes.
+{
+	admin off
+}
+
+:8080 {
+	reverse_proxy api-1:8080 api-2:8080 {
+		lb_policy round_robin
+		health_uri /readyz
+		health_interval 1s
+		health_timeout 1s
+		# Passive checks too: a refused connection skips that replica for 5s.
+		fail_duration 5s
+	}
+}

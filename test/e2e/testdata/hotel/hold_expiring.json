@@ -1,0 +1,13 @@
+{
+  "kind": "hold_expiring",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "reservation_id": "R-8F3K2Q",
+    "pay_link": "https://hotel.example/pay/R-8F3K2Q",
+    "hold_expires_at": "2027-01-10T18:30:00Z"
+  }
+}

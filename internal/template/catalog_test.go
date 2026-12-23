@@ -29,6 +29,15 @@ func (f *fakeMeta) ActiveMeta(_ context.Context, key string) (domain.TemplateMet
 	return m, nil
 }
 
+func (f *fakeMeta) VersionMeta(ctx context.Context, key string, version int) (domain.TemplateMeta, error) {
+	m, err := f.ActiveMeta(ctx, key)
+	if err != nil || version > m.ActiveVersion {
+		return domain.TemplateMeta{}, fmt.Errorf("version meta: %w", domain.ErrTemplateNotFound)
+	}
+	m.ActiveVersion = version
+	return m, nil
+}
+
 func (f *fakeMeta) publish(key string, version int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -72,6 +81,30 @@ func TestCatalogServesFromCacheUntilTTL(t *testing.T) {
 	clk.Advance(time.Millisecond)
 	if v := version(); v != 2 {
 		t.Errorf("version at the TTL = %d, want 2", v)
+	}
+}
+
+func TestCatalogVersionIsCachedForEver(t *testing.T) {
+	t.Parallel()
+	store := &fakeMeta{metas: map[string]domain.TemplateMeta{"promo": {Key: "promo", ActiveVersion: 2}}}
+	clk := clock.NewManual(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	c := NewCatalog(store, clk)
+
+	for range 3 {
+		m, err := c.Version(t.Context(), "promo", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.ActiveVersion != 1 {
+			t.Fatalf("version = %d, want the pinned 1", m.ActiveVersion)
+		}
+		clk.Advance(time.Hour)
+	}
+	if got := store.Calls(); got != 1 {
+		t.Errorf("store calls = %d, want 1", got)
+	}
+	if _, err := c.Version(t.Context(), "promo", 9); !errors.Is(err, domain.ErrTemplateNotFound) {
+		t.Errorf("unknown version: %v, want ErrTemplateNotFound", err)
 	}
 }
 

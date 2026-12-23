@@ -1,0 +1,15 @@
+{
+  "kind": "waitlist_offer",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26",
+    "offer_link": "https://hotel.example/offer/W-51QX",
+    "offer_expires_at": "2027-01-10T18:30:00Z",
+    "hotel_name": "Seaview Residency"
+  }
+}

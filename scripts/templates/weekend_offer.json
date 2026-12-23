@@ -1,0 +1,24 @@
+{
+  "key": "weekend_offer",
+  "category": "marketing",
+  "default_channels": ["email", "push"],
+  "sources": [
+    {
+      "channel": "email",
+      "locale": "en",
+      "subject": "{{.offer}} at {{.hotel_name}}",
+      "body_text": "{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}\n\n{{.offer}} at {{.hotel_name}}. Book here:\n{{.offer_link}}",
+      "body_html": "<p>{{with .user.name}}Hi {{.}},{{else}}Hello,{{end}}</p><p>{{.offer}} at {{.hotel_name}}.</p><p><a href=\"{{.offer_link}}\">See the offer</a></p>",
+      "link": "{{.offer_link}}",
+      "required_vars": ["hotel_name", "offer", "offer_link"]
+    },
+    {
+      "channel": "push",
+      "locale": "en",
+      "push_title": "{{.hotel_name}}",
+      "body_text": "{{.offer}}. Tap to book.",
+      "link": "{{.offer_link}}",
+      "required_vars": ["hotel_name", "offer", "offer_link"]
+    }
+  ]
+}

@@ -24,7 +24,19 @@ type SweepConfig struct {
 	StaleAfter   time.Duration // R5
 	Batch        int
 	PassBudget   int
+	// ChunkGrace: how old an unfinished chunk must be before R6 or R7 repairs
+	// it, so they don't race the planner and chunk workers (30s).
+	ChunkGrace time.Duration
+	// ChunkRequeue: R6 writes a PENDING chunk's entry again if it was written
+	// this long ago and the chunk still hasn't run: the entry was probably
+	// lost (1h). Back-pressure can legitimately hold chunks for a while, and a
+	// duplicate costs one CommitChunk that does nothing.
+	ChunkRequeue time.Duration
 }
+
+// chunkRepairsPerPass bounds R7, whose chunks each requeue up to a few
+// thousand deliveries.
+const chunkRepairsPerPass = 20
 
 // Sweeper rebuilds lost queue state from Postgres (PLAN §10 as redesigned by
 // A3). It is what makes Redis disposable.
@@ -50,6 +62,12 @@ func NewSweeper(st sweepStore, q sweepQueue, cfg SweepConfig, log *slog.Logger, 
 	if cfg.Batch < 1 || cfg.PassBudget < cfg.Batch {
 		panic(fmt.Sprintf("worker.NewSweeper: invalid config %+v", cfg))
 	}
+	if cfg.ChunkGrace <= 0 {
+		cfg.ChunkGrace = 30 * time.Second
+	}
+	if cfg.ChunkRequeue <= 0 {
+		cfg.ChunkRequeue = time.Hour
+	}
 	return &Sweeper{store: st, queue: q, cfg: cfg, log: log.With(slog.String("loop", "sweeper")), metrics: m, loops: loops}
 }
 
@@ -68,7 +86,7 @@ type rule struct {
 }
 
 // Pass runs one sweep: the R4 rebuild if Redis lost its data, then R2, R1,
-// R3 and R5 within PassBudget rows.
+// R3 and R5 within PassBudget rows, then the broadcast chunk rules R7 and R6.
 func (s *Sweeper) Pass(ctx context.Context) error {
 	unlock, ok, err := s.store.TryAdvisoryLock(ctx, s.cfg.LockKey)
 	if err != nil {
@@ -109,6 +127,71 @@ func (s *Sweeper) Pass(ctx context.Context) error {
 			return err
 		}
 		budget -= n
+	}
+	if err := s.committedChunks(ctx); err != nil {
+		return err
+	}
+	return s.unenqueuedChunks(ctx)
+}
+
+// committedChunks is R7: a chunk whose rows committed but whose worker died
+// before FinishChunk. Its PENDING rows were inserted with enqueued_at set
+// (A4), so R1 doesn't see them; this re-adds them and finishes the chunk.
+func (s *Sweeper) committedChunks(ctx context.Context) error {
+	refs, err := s.store.CommittedChunks(ctx, s.cfg.ChunkGrace, chunkRepairsPerPass)
+	if err != nil {
+		return fmt.Errorf("sweeper R7: %w", err)
+	}
+	for _, ref := range refs {
+		pending, err := s.store.ChunkPending(ctx, ref)
+		if err != nil {
+			return fmt.Errorf("sweeper R7: %w", err)
+		}
+		if err := s.requeue(ctx, pending); err != nil {
+			return fmt.Errorf("sweeper R7: %w", err)
+		}
+		if _, err := s.store.FinishChunk(ctx, ref.NotificationID, ref.ChunkNo); err != nil {
+			return fmt.Errorf("sweeper R7: %w", err)
+		}
+		s.metrics.sweepRepairs.WithLabelValues("R7_committed_chunk").Inc()
+		s.log.InfoContext(ctx, "finished chunk", slog.String("rule", "R7_committed_chunk"),
+			slog.String("notification_id", ref.NotificationID.String()), slog.Int("chunk", ref.ChunkNo),
+			slog.Int("deliveries", len(pending)))
+	}
+	return nil
+}
+
+// unenqueuedChunks is R6: PENDING chunks whose q:fanout entry was never
+// written (the planner died after its commit) or was probably lost.
+func (s *Sweeper) unenqueuedChunks(ctx context.Context) error {
+	refs, err := s.store.UnenqueuedChunks(ctx, s.cfg.ChunkGrace, s.cfg.ChunkRequeue, s.cfg.Batch)
+	if err != nil {
+		return fmt.Errorf("sweeper R6: %w", err)
+	}
+	if err := s.requeueChunks(ctx, refs); err != nil {
+		return fmt.Errorf("sweeper R6: %w", err)
+	}
+	if len(refs) > 0 {
+		s.metrics.sweepRepairs.WithLabelValues("R6_unenqueued_chunk").Add(float64(len(refs)))
+		s.log.InfoContext(ctx, "requeued", slog.String("rule", "R6_unenqueued_chunk"), slog.Int("chunks", len(refs)))
+	}
+	return nil
+}
+
+// requeueChunks writes the chunks' q:fanout entries and records it.
+func (s *Sweeper) requeueChunks(ctx context.Context, refs []domain.ChunkRef) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	items := make([]queue.FanoutItem, len(refs))
+	for i, r := range refs {
+		items[i] = queue.FanoutItem{NotificationID: r.NotificationID, ChunkNo: r.ChunkNo}
+	}
+	if err := s.queue.EnqueueFanout(ctx, items); err != nil {
+		return fmt.Errorf("enqueue fanout: %w", err)
+	}
+	if err := s.store.MarkChunksFanoutEnqueued(ctx, refs); err != nil {
+		return fmt.Errorf("mark chunks enqueued: %w", err)
 	}
 	return nil
 }
@@ -172,15 +255,43 @@ func (s *Sweeper) rebuild(ctx context.Context) error {
 		}
 		after = &page[len(page)-1]
 	}
+	chunks, err := s.rebuildChunks(ctx)
+	if err != nil {
+		return fmt.Errorf("sweeper rebuild: %w", err)
+	}
 	epoch, err := s.queue.InitEpoch(ctx, uuid.NewString())
 	if err != nil {
 		return fmt.Errorf("sweeper rebuild: %w", err)
 	}
 	s.metrics.rebuilds.Inc()
 	s.metrics.sweepRepairs.WithLabelValues("R4_rebuild").Add(float64(total))
-	s.log.WarnContext(ctx, "queues rebuilt", slog.Int("deliveries", total),
+	s.log.WarnContext(ctx, "queues rebuilt", slog.Int("deliveries", total), slog.Int("chunks", chunks),
 		slog.Duration("took", time.Since(start)), slog.String("epoch", epoch))
 	return nil
+}
+
+// rebuildChunks writes every PENDING chunk's q:fanout entry again. COMMITTED
+// chunks need nothing: their PENDING deliveries came back with ActivePage,
+// and R7 finishes them.
+func (s *Sweeper) rebuildChunks(ctx context.Context) (int, error) {
+	var (
+		after *domain.ChunkRef
+		total int
+	)
+	for {
+		page, err := s.store.PendingChunks(ctx, after, s.cfg.Batch)
+		if err != nil {
+			return total, err
+		}
+		if err := s.requeueChunks(ctx, page); err != nil {
+			return total, err
+		}
+		total += len(page)
+		if len(page) < s.cfg.Batch {
+			return total, nil
+		}
+		after = &page[len(page)-1]
+	}
 }
 
 // requeue puts due rows on their stream and future ones in the delayed set at

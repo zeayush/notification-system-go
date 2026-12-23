@@ -5,8 +5,9 @@
 # enqueue, replay, timeline), the Day 4 worker (sink sends, retries), Day 5
 # email tracking (open, click, unsubscribe), Day 6 push (the sink's FCM
 # fake, dead tokens, push receipts), Day 7 SMS (delivery reports, the
-# reconciler, chaos, failover and the circuit breaker) and Day 8 (expiry,
-# send_at, dead letters and redrive, metrics, degraded /readyz).
+# reconciler, chaos, failover and the circuit breaker), Day 8 (expiry,
+# send_at, dead letters and redrive, metrics, degraded /readyz) and Day 9
+# (broadcasts: accept, replay, complete, empty audience, cancel).
 # Needs Docker, Go and jq. Leaves the compose stack running. Each day appends
 # its checks.
 set -euo pipefail
@@ -158,6 +159,7 @@ METRICS_ADDR=127.0.0.1:19091 SINK_URL=$SINK RETRY_BASE=200ms RETRY_CAP=1s SWEEP_
   SMTP_HOST=127.0.0.1 SMTP_PORT=12525 SMTP_TLS=none \
   FCM_ENDPOINT=$SINK FCM_PROJECT_ID=smoke \
   MSG91_BASE_URL=$SINK TWILIO_BASE_URL=$SINK BREAKER_OPEN_FOR=2s RECONCILE_EVERY=1s SWEEP_ENQUEUE_GRACE=1s \
+  FANOUT_PLAN_POLL=200ms FANOUT_FINALISE_EVERY=1s \
   /tmp/notify-worker >/tmp/notify-worker.log 2>&1 &
 PIDS+=($!)
 
@@ -472,3 +474,60 @@ sleep 1.2
 curl -fsS "$API/readyz" | jq -e '.status == "ready"' >/dev/null || fail "/readyz not ready after Redis is back"
 
 echo "Day 8 smoke: OK"
+
+# --- Day 9: broadcasts -------------------------------------------------------------
+
+run9=$(date +%s)-$RANDOM
+bc_users=()
+for i in 1 2 3 4 5; do
+  curl -fsS -X PUT "$API/v1/users/bc_$i" "${auth[@]}" -d '{"email":"bc'"$i"'@example.com"}' >/dev/null
+  bc_users+=("\"bc_$i\"")
+done
+bc_ids=$(IFS=,; echo "${bc_users[*]}")
+
+broadcast() { # KEY AUDIENCE [EXTRA JSON FIELDS] → the response file /tmp/bc9.json; prints the HTTP code
+  curl -sS -o /tmp/bc9.json -w '%{http_code}' -X POST "$API/v1/broadcasts" "${admin_auth[@]}" \
+    -d '{"idempotency_key":"'"$1"'","kind":"booking_confirmed","channels":["email"],"audience":'"$2"',
+         "data":{"reservation_id":"B9","check_in":"2027-01-24","amount_paise":100}'"${3:+,$3}"'}'
+}
+bc_status() { curl -fsS "$API/v1/broadcasts/$1" "${auth[@]}" | jq -r .status; }
+wait_broadcast() { # ID STATUS SECONDS
+  for _ in $(seq $(($3 * 5))); do [[ $(bc_status "$1") == "$2" ]] && return 0; sleep 0.2; done
+  return 1
+}
+
+# Accepted at once (202, ACCEPTED), replayed with the same key (200), then
+# planned, expanded, sent and completed by the worker.
+code=$(broadcast "smoke-bc-$run9" '{"user_ids":['"$bc_ids"']}')
+[[ $code == 202 ]] && jq -e '.status == "ACCEPTED"' /tmp/bc9.json >/dev/null || fail "broadcast returned $code: $(cat /tmp/bc9.json)"
+bc=$(jq -r .id /tmp/bc9.json)
+code=$(broadcast "smoke-bc-$run9" '{"user_ids":['"$bc_ids"']}')
+[[ $code == 200 && $(jq -r .id /tmp/bc9.json) == "$bc" ]] || fail "broadcast replay returned $code"
+wait_broadcast "$bc" COMPLETED 30 || wfail "broadcast is $(bc_status "$bc"), want COMPLETED"
+curl -fsS "$API/v1/broadcasts/$bc" "${auth[@]}" \
+  | jq -e '.chunks_total == 1 and .chunks_done == 1 and .deliveries.SENT == 5' >/dev/null \
+  || wfail "broadcast progress: $(curl -fsS "$API/v1/broadcasts/$bc" "${auth[@]}")"
+
+# Nobody in the audience: done at once, with no deliveries.
+code=$(broadcast "smoke-bc-empty-$run9" '{"user_ids":["nobody_'"$RANDOM"'"]}')
+[[ $code == 202 ]] || fail "empty broadcast returned $code"
+bc_empty=$(jq -r .id /tmp/bc9.json)
+wait_broadcast "$bc_empty" COMPLETED 15 || wfail "empty broadcast is $(bc_status "$bc_empty"), want COMPLETED"
+
+# Cancel a broadcast scheduled a minute ahead: 202 CANCELLING, then CANCELLED;
+# cancelling again is 409.
+code=$(broadcast "smoke-bc-cancel-$run9" '{"user_ids":['"$bc_ids"']}' '"send_at":"'"$(jq -nr 'now + 60 | todate')"'"')
+[[ $code == 202 ]] || fail "scheduled broadcast returned $code"
+bc_cancel=$(jq -r .id /tmp/bc9.json)
+curl -fsS -X POST "$API/v1/broadcasts/$bc_cancel/cancel" "${admin_auth[@]}" | jq -e '.status == "CANCELLING"' >/dev/null \
+  || fail "cancel did not return CANCELLING"
+wait_broadcast "$bc_cancel" CANCELLED 15 || wfail "cancelled broadcast is $(bc_status "$bc_cancel"), want CANCELLED"
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/broadcasts/$bc_cancel/cancel" "${admin_auth[@]}")
+[[ $code == 409 ]] || fail "second cancel returned $code, want 409"
+
+worker_metrics=$(curl -fsS "http://127.0.0.1:19091/metrics")
+for m in notif_fanout_rows_total notif_fanout_chunks_total notif_broadcasts_planned_total; do
+  grep -q "^$m" <<<"$worker_metrics" || wfail "worker metric $m missing"
+done
+
+echo "Day 9 smoke: OK"

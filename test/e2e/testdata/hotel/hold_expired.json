@@ -1,0 +1,13 @@
+{
+  "kind": "hold_expired",
+  "channels": [
+    "email",
+    "whatsapp",
+    "push"
+  ],
+  "data": {
+    "reservation_id": "R-8F3K2Q",
+    "check_in": "2027-01-24",
+    "check_out": "2027-01-26"
+  }
+}

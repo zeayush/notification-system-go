@@ -11,6 +11,7 @@ import (
 
 	"github.com/zeayush/notification-system-go/internal/dispatch"
 	"github.com/zeayush/notification-system-go/internal/domain"
+	"github.com/zeayush/notification-system-go/internal/fanout"
 	"github.com/zeayush/notification-system-go/internal/provider"
 	"github.com/zeayush/notification-system-go/internal/receipts"
 	"github.com/zeayush/notification-system-go/internal/template"
@@ -48,6 +49,15 @@ type TemplateAdmin interface {
 // the domain contract; see dispatch.Service.Send.
 type Dispatcher interface {
 	Send(ctx context.Context, clientID uuid.UUID, cmd dispatch.SendCommand) (dispatch.Result, error)
+}
+
+// Broadcaster accepts and tracks broadcasts (*fanout.Service). Errors follow
+// the domain contract; Cancel returns domain.ErrConflict once the broadcast
+// is COMPLETED or CANCELLED.
+type Broadcaster interface {
+	Create(ctx context.Context, clientID uuid.UUID, cmd fanout.BroadcastCommand) (dispatch.Result, error)
+	Progress(ctx context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.BroadcastProgress, error)
+	Cancel(ctx context.Context, id uuid.UUID) (domain.NotificationStatus, error)
 }
 
 // NotificationStore reads notifications and delivery history. A nil clientID
