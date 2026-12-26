@@ -179,13 +179,13 @@ func TestFailover(t *testing.T) {
 	t.Parallel()
 	ok := providertest.Step{}
 	cases := []struct {
-		name           string
-		primary, sec   providertest.Step
-		wantProvider   string
-		wantFrom       string
-		wantSecCalls   int
-		wantErr        bool
-		wantKind       provider.Kind
+		name         string
+		primary, sec providertest.Step
+		wantProvider string
+		wantFrom     string
+		wantSecCalls int
+		wantErr      bool
+		wantKind     provider.Kind
 	}{
 		{name: "primary ok", primary: ok, sec: ok, wantProvider: "msg91", wantSecCalls: 0},
 		{name: "primary retryable", primary: providertest.Step{Err: errRetry}, sec: ok, wantProvider: "twilio", wantFrom: "msg91", wantSecCalls: 1},

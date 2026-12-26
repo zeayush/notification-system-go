@@ -21,8 +21,8 @@ type PlannerConfig struct {
 	Poll  time.Duration // how often to look for due broadcasts (1s)
 }
 
-// FanoutEnqueuer writes chunk entries. *queue.Queue satisfies it.
-type FanoutEnqueuer interface {
+// Enqueuer writes chunk entries. *queue.Queue satisfies it.
+type Enqueuer interface {
 	EnqueueFanout(ctx context.Context, items []queue.FanoutItem) error
 }
 
@@ -30,7 +30,7 @@ type FanoutEnqueuer interface {
 type Planner struct {
 	runPlan PlanRunner
 	store   PlannerStore
-	queue   FanoutEnqueuer
+	queue   Enqueuer
 	cfg     PlannerConfig
 	log     *slog.Logger
 	loops   *run.Metrics
@@ -38,7 +38,7 @@ type Planner struct {
 }
 
 // NewPlanner returns a Planner. It panics on a nil dependency or a bad config.
-func NewPlanner(runPlan PlanRunner, st PlannerStore, q FanoutEnqueuer, cfg PlannerConfig,
+func NewPlanner(runPlan PlanRunner, st PlannerStore, q Enqueuer, cfg PlannerConfig,
 	log *slog.Logger, loops *run.Metrics, m *Metrics,
 ) *Planner {
 	if runPlan == nil || st == nil || q == nil || log == nil || loops == nil || m == nil {

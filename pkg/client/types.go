@@ -151,7 +151,7 @@ type Broadcast struct {
 	SendAt         time.Time      `json:"send_at,omitzero"`
 }
 
-// Audience: exactly one of All, Attrs or UserIDs. The audience is resolved
+// Audience selects who gets a broadcast: exactly one of All, Attrs or UserIDs. The audience is resolved
 // when the broadcast is planned (at SendAt, or at once).
 type Audience struct {
 	All     bool              `json:"all,omitempty"`

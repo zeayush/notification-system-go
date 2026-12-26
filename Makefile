@@ -55,9 +55,14 @@ run-sink: ## Run the fake provider: HTTP on :8090 (SINK_URL's default), SMTP on 
 build: ## Compile every package
 	go build ./...
 
+# testcontainers looks for Docker at /var/run/docker.sock, not at the active
+# docker context (Colima, Docker Desktop, ...), so pass that on. The override is
+# the socket's path inside the VM, which its clean-up container mounts.
 .PHONY: test
 test: ## All tests, including integration tests (needs Docker)
-	go test $(GO_TEST_FLAGS) ./...
+	DOCKER_HOST="$${DOCKER_HOST:-$$(docker context inspect --format '{{.Endpoints.docker.Host}}')}" \
+	TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="$${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-/var/run/docker.sock}" \
+	  go test $(GO_TEST_FLAGS) ./...
 
 .PHONY: test-unit
 test-unit: ## Unit tests only (integration tests skip under -short)

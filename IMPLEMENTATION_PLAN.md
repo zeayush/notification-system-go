@@ -458,7 +458,7 @@ These rules apply to every file. The per-file entries don't repeat them, so revi
 
 ### 1. Toolchain
 
-- **Go 1.25** (`go 1.25` in `go.mod`, plus a `toolchain` line). It provides `testing/synctest` (fake time for whole goroutine trees), `sync.WaitGroup.Go`, `t.Context()`, `b.Loop()`, `omitzero` JSON tags, `http.Request.Pattern`, and `context.WithoutCancel`.
+- **Go 1.26** (`go 1.26.x` in `go.mod`, with the patch release: CI installs exactly that version, so bump it for standard library security fixes). It provides `testing/synctest` (fake time for whole goroutine trees), `sync.WaitGroup.Go`, `t.Context()`, `b.Loop()`, `omitzero` JSON tags, `http.Request.Pattern`, and `context.WithoutCancel`.
 - **golangci-lint v2** with the config in 1.3. CI fails on any finding. No `//nolint` without a reason after it (`//nolint:gosec // token compared with hmac.Equal above`).
 - `gofumpt` + `goimports` formatting (enforced by the linter config).
 - Postgres 17 and Redis 7.4, pinned to the same image tags in compose and in testcontainers, so tests run against what you deploy.
@@ -577,8 +577,7 @@ Build and tooling files. Each later entry assumes these exist.
 ```
 module github.com/zeayush/notification-system-go
 
-go 1.25
-toolchain go1.25.x   // whatever is current when you start; pin it
+go 1.26.12   // the current patch release; bump it for security fixes
 
 require (
     github.com/jackc/pgx/v5
@@ -650,7 +649,7 @@ Group it by component with a comment per group (core, Postgres, Redis, worker po
 **Purpose:** one multi-stage build that produces every binary.
 
 ```dockerfile
-FROM golang:1.25 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY pkg/client/go.mod pkg/client/   # nested module (A15)
@@ -4639,7 +4638,7 @@ DROP FUNCTION IF EXISTS delivery_rank(TEXT);
 ```
 module github.com/zeayush/notification-system-go/pkg/client
 
-go 1.25   // no require block: standard library only
+go 1.26.0   // no require block: standard library only
 ```
 
 The root `go.mod` adds `require github.com/zeayush/notification-system-go/pkg/client v0.0.0` and `replace github.com/zeayush/notification-system-go/pkg/client => ./pkg/client`.

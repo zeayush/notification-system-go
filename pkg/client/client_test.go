@@ -153,13 +153,20 @@ func TestErrors(t *testing.T) {
 		code       string
 		retryAfter time.Duration
 	}{
-		{"422 template data", 422, `{"code":"template_data_invalid","message":"check_in is required","request_id":"r1"}`,
-			nil, true, "template_data_invalid", 0},
-		{"409 window expired", 409, `{"code":"idempotency_window_expired","message":"too old"}`,
-			nil, true, "idempotency_window_expired", 0},
+		{
+			"422 template data", 422, `{"code":"template_data_invalid","message":"check_in is required","request_id":"r1"}`,
+			nil, true, "template_data_invalid", 0,
+		},
+		{
+			"409 window expired", 409, `{"code":"idempotency_window_expired","message":"too old"}`,
+			nil, true, "idempotency_window_expired", 0,
+		},
 		{"401", 401, `{"code":"unauthorized","message":"bad key"}`, nil, true, "unauthorized", 0},
-		{"429 retry after", 429, `{"code":"rate_limited","message":"slow down"}`,
-			[]string{"Retry-After", "7"}, false, "rate_limited", 7 * time.Second},
+		{
+			"429 retry after", 429, `{"code":"rate_limited","message":"slow down"}`,
+			[]string{"Retry-After", "7"},
+			false, "rate_limited", 7 * time.Second,
+		},
 		{"503", 503, `{"code":"unavailable","message":"retry"}`, []string{"Retry-After", "1"}, false, "unavailable", time.Second},
 		{"502 from a proxy, not JSON", 502, `<html>Bad Gateway</html>`, nil, false, "", 0},
 	} {

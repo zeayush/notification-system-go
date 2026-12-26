@@ -47,7 +47,7 @@ func (f *Finaliser) Run(ctx context.Context) error {
 // cancellingPage bounds how many cancelling broadcasts one pass works on.
 const cancellingPage = 100
 
-// Pass, if no other replica holds the lock:
+// Pass does the following, if no other replica holds the lock:
 //
 //  1. Cancel: for each CANCELLING broadcast, cancel its unsent deliveries in
 //     batches until none is left, then CANCELLING → CANCELLED once no

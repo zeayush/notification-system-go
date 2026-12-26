@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # One multi-stage build for every binary: docker build --build-arg CMD=api .
 
-FROM golang:1.25 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # The nested SDK module (A15): go.mod's replace points at it.

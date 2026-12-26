@@ -13,8 +13,8 @@ import (
 
 	"github.com/zeayush/notification-system-go/internal/channel/email"
 	"github.com/zeayush/notification-system-go/internal/channel/push"
-	"github.com/zeayush/notification-system-go/internal/channel/sms"
 	"github.com/zeayush/notification-system-go/internal/channel/sinksender"
+	"github.com/zeayush/notification-system-go/internal/channel/sms"
 	"github.com/zeayush/notification-system-go/internal/config"
 	"github.com/zeayush/notification-system-go/internal/domain"
 	"github.com/zeayush/notification-system-go/internal/platform/clock"
@@ -28,7 +28,7 @@ import (
 // client timeout would cut a send short of that without the worker knowing.
 func providerHTTPClient() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // documented to be *http.Transport
-	t.MaxIdleConnsPerHost = 256 // the senders of every pool talk to one host each
+	t.MaxIdleConnsPerHost = 256                          // the senders of every pool talk to one host each
 	t.IdleConnTimeout = 90 * time.Second
 	return &http.Client{Transport: t}
 }

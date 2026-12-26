@@ -163,7 +163,7 @@ func TestCreateVersion(t *testing.T) {
 	a, store := newAdmin(t)
 	sms := smsSrc()
 	sms.RequiredVars = []string{"reservation_id", "amount_paise"} // stored sorted
-	sms.OptionalVars = []string{"hotel_name"}                    // unused: a warning
+	sms.OptionalVars = []string{"hotel_name"}                     // unused: a warning
 
 	v, ws, err := a.CreateVersion(t.Context(), "booking_confirmed", []domain.TemplateSource{emailSrc(), sms})
 	if err != nil {

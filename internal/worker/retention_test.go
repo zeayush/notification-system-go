@@ -33,7 +33,9 @@ func (f *fakeRetentionStore) MarkMaintenance(context.Context, string) error {
 	return nil
 }
 
-func (f *fakeRetentionStore) EventsBoundary(context.Context, time.Duration) (int64, error) { return 1, nil }
+func (f *fakeRetentionStore) EventsBoundary(context.Context, time.Duration) (int64, error) {
+	return 1, nil
+}
 
 func (f *fakeRetentionStore) take(kind string, batch int) (int64, error) {
 	f.calls[kind]++

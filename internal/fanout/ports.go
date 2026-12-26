@@ -75,8 +75,8 @@ type Catalog interface {
 	Version(ctx context.Context, key string, version int) (domain.TemplateMeta, error)
 }
 
-// FanoutQueue writes and reads StreamFanout. *queue.Queue satisfies it.
-type FanoutQueue interface {
+// Queue writes and reads StreamFanout. *queue.Queue satisfies it.
+type Queue interface {
 	EnqueueFanout(ctx context.Context, items []queue.FanoutItem) error
 	ReadFanout(ctx context.Context, consumer string, n int, block time.Duration) ([]queue.FanoutMsg, error)
 	ReclaimFanout(ctx context.Context, consumer string, minIdle time.Duration, n int) ([]queue.FanoutMsg, error)

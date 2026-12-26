@@ -152,7 +152,7 @@ func TestBuildMessage_NoHeaderInjection(t *testing.T) {
 	}
 
 	for name, headers := range map[string]map[string]string{
-		"unknown header":     {"Bcc": "victim@example.com"},
+		"unknown header":      {"Bcc": "victim@example.com"},
 		"line break in value": {"List-Unsubscribe": "<https://x>\r\nBcc: victim@example.com"},
 	} {
 		if _, err := buildMessage(testEnvelope(), &provider.EmailContent{Subject: "Hi", Text: "t", Headers: headers}); err == nil {
@@ -165,8 +165,8 @@ func TestRedactAddresses(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
 		"5.1.1 <guest@example.com>: Recipient address rejected": "5.1.1 <[address]>: Recipient address rejected",
-		"user Guest.Name+tag@sub.example.co.in unknown":          "user [address] unknown",
-		"4.7.0 Try again later":                                  "4.7.0 Try again later",
+		"user Guest.Name+tag@sub.example.co.in unknown":         "user [address] unknown",
+		"4.7.0 Try again later":                                 "4.7.0 Try again later",
 	}
 	for in, want := range cases {
 		if got := redactAddresses(in); got != want {

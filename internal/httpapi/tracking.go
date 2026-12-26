@@ -79,7 +79,7 @@ func (t *tracker) click(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	noStore(h)
 	h.Set("Referrer-Policy", "no-referrer")
-	http.Redirect(w, r, target, http.StatusFound)
+	http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // target is covered by the signature checked above
 }
 
 // unsubscribePage serves GET /u/{token}: a confirmation page only. It never

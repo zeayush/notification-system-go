@@ -77,19 +77,27 @@ func (p Policy) Decide(d domain.ClaimedDelivery, res provider.Result, err error,
 		// is not retried at minute 7).
 		o.Next, o.LastError = domain.StatusExpired, err.Error()
 		o.Events = append(o.Events,
-			domain.Event{Type: domain.EventAttemptFailed, Provider: res.Provider, At: now,
-				Meta: map[string]any{"attempt": d.Attempts, "error": code}},
-			domain.Event{Type: domain.EventExpired, Provider: res.Provider, At: now,
-				Meta: map[string]any{"reason": "retry_past_expiry"}},
+			domain.Event{
+				Type: domain.EventAttemptFailed, Provider: res.Provider, At: now,
+				Meta: map[string]any{"attempt": d.Attempts, "error": code},
+			},
+			domain.Event{
+				Type: domain.EventExpired, Provider: res.Provider, At: now,
+				Meta: map[string]any{"reason": "retry_past_expiry"},
+			},
 		)
 		return o
 	}
 	o.Next, o.NextAttemptAt, o.LastError = domain.StatusRetry, now.Add(delay), err.Error()
 	o.Events = append(o.Events,
-		domain.Event{Type: domain.EventAttemptFailed, Provider: res.Provider, At: now,
-			Meta: map[string]any{"attempt": d.Attempts, "error": code}},
-		domain.Event{Type: domain.EventRetryScheduled, Provider: res.Provider, At: now,
-			Meta: map[string]any{"attempt": d.Attempts + 1, "delay_ms": delay.Milliseconds()}},
+		domain.Event{
+			Type: domain.EventAttemptFailed, Provider: res.Provider, At: now,
+			Meta: map[string]any{"attempt": d.Attempts, "error": code},
+		},
+		domain.Event{
+			Type: domain.EventRetryScheduled, Provider: res.Provider, At: now,
+			Meta: map[string]any{"attempt": d.Attempts + 1, "delay_ms": delay.Milliseconds()},
+		},
 	)
 	return o
 }
@@ -137,7 +145,7 @@ func settle(d domain.ClaimedDelivery, next domain.Status, reason domain.SkipReas
 	// Tagless: Status has many values and only three occur here, so a
 	// `switch next` would have to list them all (exhaustive).
 	var ev domain.Event
-	switch {
+	switch { //nolint:staticcheck // QF1002: see above
 	case next == domain.StatusSkipped:
 		ev = domain.Event{Type: domain.EventSkipped, Meta: map[string]any{"reason": string(reason)}}
 	case next == domain.StatusExpired:

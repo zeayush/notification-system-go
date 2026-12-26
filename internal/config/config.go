@@ -200,6 +200,10 @@ type PoolKey struct {
 // String returns e.g. "email:high", the form used in logs and metrics.
 func (k PoolKey) String() string { return string(k.Channel) + ":" + string(k.Priority) }
 
+// MarshalText is String. encoding/json needs it to encode a map keyed by
+// PoolKey: without it, logging or marshalling a Config fails.
+func (k PoolKey) MarshalText() ([]byte, error) { return []byte(k.String()), nil }
+
 // WorkerConfig configures cmd/worker.
 type WorkerConfig struct {
 	Roles map[string]bool

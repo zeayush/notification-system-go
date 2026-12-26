@@ -48,7 +48,7 @@ type ChunkerConfig struct {
 //	FinishChunk          chunk ENQUEUED                         reclaim: CommitChunk → Skipped; ack
 type Chunker struct {
 	store     ChunkStore
-	queue     FanoutQueue
+	queue     Queue
 	watermark Waiter
 	catalog   Catalog
 	ids       ids.Gen
@@ -67,7 +67,7 @@ type cachedBroadcast struct {
 }
 
 // NewChunker returns a Chunker reading StreamFanout as consumer.
-func NewChunker(st ChunkStore, q FanoutQueue, w Waiter, cat Catalog, gen ids.Gen, consumer string,
+func NewChunker(st ChunkStore, q Queue, w Waiter, cat Catalog, gen ids.Gen, consumer string,
 	cfg ChunkerConfig, log *slog.Logger, m *Metrics,
 ) *Chunker {
 	if st == nil || q == nil || w == nil || cat == nil || gen == nil || log == nil || m == nil || consumer == "" {

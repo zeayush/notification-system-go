@@ -35,7 +35,7 @@ type Seq struct {
 func (s *Seq) New() uuid.UUID {
 	var u uuid.UUID
 	binary.BigEndian.PutUint64(u[8:], s.n.Add(1))
-	u[6] = 0x70 // version 7
+	u[6] = 0x70  // version 7
 	u[8] |= 0x80 // RFC 4122 variant
 	return u
 }

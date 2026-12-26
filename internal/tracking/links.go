@@ -38,7 +38,11 @@ func RewriteLinks(htmlSrc string, fn func(href string) (string, bool)) (string, 
 			out.Write(raw)
 			continue
 		}
-		tok := z.Token() // decodes entities in attribute values (&amp; → &)
+		// Token lower-cases names and decodes entities (&amp; → &) in place, in
+		// the buffer raw points into: copy raw first, or tags that are passed
+		// through come out altered.
+		raw = bytes.Clone(raw)
+		tok := z.Token()
 		if tok.Data != "a" {
 			out.Write(raw)
 			continue

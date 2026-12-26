@@ -208,7 +208,7 @@ func TestBreaker_FailedProbeReopens(t *testing.T) {
 func TestBreaker_SuccessfulProbeClearsTheWindow(t *testing.T) {
 	t.Parallel()
 	cfg := testBreakerCfg
-	cfg.Consecutive = 1000 // only the ratio trips it here
+	cfg.Consecutive = 1000        // only the ratio trips it here
 	cfg.OpenFor = 5 * time.Second // the old failures are still inside the window
 	s, f, clk, m := newBreaker(t, cfg)
 	f.set(errFlaky)

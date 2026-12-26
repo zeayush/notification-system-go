@@ -185,7 +185,7 @@ func decode(raw []byte) (captured, string, error) {
 	if err != nil || !strings.HasPrefix(mt, "multipart/") {
 		// A single text part. net/mail leaves the transfer encoding alone.
 		c.Text = string(decodeSingle(h.Get("Content-Transfer-Encoding"), msg.Body))
-		return c, id, nil
+		return c, id, nil //nolint:nilerr // no usable Content-Type means plain text (RFC 2045 §5.2)
 	}
 	mr := multipart.NewReader(msg.Body, params["boundary"])
 	for {
@@ -201,7 +201,7 @@ func decode(raw []byte) (captured, string, error) {
 			c.HTML = string(body)
 		}
 	}
-	return c, id, nil
+	return c, id, nil //nolint:nilerr // the loop ends on io.EOF or a malformed tail; both keep what was read
 }
 
 // decodeSingle decodes a non-multipart body's transfer encoding.

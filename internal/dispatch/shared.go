@@ -5,14 +5,14 @@ import "github.com/zeayush/notification-system-go/internal/domain"
 // The accept rules internal/fanout shares, so a broadcast and a transactional
 // send are validated by one implementation.
 
-// ValidateIdempotencyKey: required, at most MaxIdempotencyKeyLen visible ASCII.
+// ValidateIdempotencyKey checks a key: required, at most MaxIdempotencyKeyLen visible ASCII.
 func ValidateIdempotencyKey(k string) error { return validateIdempotencyKey(k) }
 
-// ValidateChannels: nil (the template's defaults) or a non-empty list of known
+// ValidateChannels checks a channel list: nil (the template's defaults) or a non-empty list of known
 // channels without repeats.
 func ValidateChannels(chs []domain.Channel) error { return validateChannels(chs) }
 
-// ValidateData: no reserved keys, at most MaxDataBytes encoded.
+// ValidateData checks template data: no reserved keys, at most MaxDataBytes encoded.
 func ValidateData(data map[string]any) error { return validateData(data) }
 
 // MissingVars returns the required variables of channels that data lacks.

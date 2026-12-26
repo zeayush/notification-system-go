@@ -98,12 +98,12 @@ func TestDecide(t *testing.T) {
 		},
 		{
 			name: "retryable with attempts left", d: claimedOn(domain.ChannelEmail, 3, 5), err: provider.Retryable("http_503", 0, nil),
-			next:    domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
+			next: domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
 			lastErr: "http_503", retryAt: t0.Add(4 * time.Second), // 0.5 × 2s·2²
 		},
 		{
 			name: "unclassified error is retryable", d: claimedOn(domain.ChannelEmail, 1, 5), err: errors.New("boom"),
-			next:    domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
+			next: domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
 			lastErr: "boom", retryAt: t0.Add(time.Second),
 		},
 		{
@@ -113,7 +113,7 @@ func TestDecide(t *testing.T) {
 		},
 		{
 			name: "retry runs before expiry", d: otpLater, err: provider.Retryable("http_503", 0, nil),
-			next:    domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
+			next: domain.StatusRetry, events: []domain.EventType{domain.EventAttemptFailed, domain.EventRetryScheduled},
 			lastErr: "http_503", retryAt: t0.Add(4 * time.Second),
 		},
 		{

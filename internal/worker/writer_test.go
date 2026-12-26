@@ -94,7 +94,9 @@ func TestWriter_BatchesWithinTheWindow(t *testing.T) {
 			t.Fatalf("%d flushes, released %d; want one flush of 10", len(calls), h.released.Load())
 		}
 		close(h.in)
-		<-h.done
+		if err := <-h.done; err != nil {
+			t.Fatal(err)
+		}
 	})
 }
 
@@ -110,7 +112,9 @@ func TestWriter_FullBatchFlushesWithoutWaiting(t *testing.T) {
 			t.Fatalf("flushes = %d; want one of %d without waiting for the hour", len(calls), maxFlushBatch)
 		}
 		close(h.in)
-		<-h.done
+		if err := <-h.done; err != nil {
+			t.Fatal(err)
+		}
 	})
 }
 
@@ -130,7 +134,9 @@ func TestWriter_OrderAndRetryResumes(t *testing.T) {
 			t.Fatalf("released %d permits; want 1", h.released.Load())
 		}
 		close(h.in)
-		<-h.done
+		if err := <-h.done; err != nil {
+			t.Fatal(err)
+		}
 	})
 }
 

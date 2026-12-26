@@ -63,11 +63,11 @@ SELECT
 \pset footer off
 SELECT * FROM res;
 \t on
-\a on
+\pset format unaligned
 SELECT format('CROSSCHECK missing=%s never_sent=%s duplicates=%s unknown=%s stale_outcomes=%s',
               missing, never_sent, duplicates, unknown, stale_outcomes) FROM res;
 \t off
-\a off
+\pset format aligned
 
 DO $$
 BEGIN

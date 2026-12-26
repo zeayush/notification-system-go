@@ -61,8 +61,8 @@ type env struct {
 
 type envConfig struct {
 	chunk  int
-	queue  func(*queue.Queue) FanoutQueue // wraps the chunker's queue
-	waiter func(*queue.Queue) Waiter      // nil: never holds
+	queue  func(*queue.Queue) Queue  // wraps the chunker's queue
+	waiter func(*queue.Queue) Waiter // nil: never holds
 }
 
 type noWait struct{}
@@ -85,7 +85,7 @@ func newEnv(t *testing.T, cfg envConfig) *env {
 	}
 	catalog := template.NewCatalog(st, clock.Real{})
 
-	var cq FanoutQueue = q
+	var cq Queue = q
 	if cfg.queue != nil {
 		cq = cfg.queue(q)
 	}
@@ -298,7 +298,7 @@ func TestBroadcast10k(t *testing.T) {
 // failOnce fails the first delivery Enqueue: the crash between CommitChunk
 // and the XADD.
 type failOnce struct {
-	FanoutQueue
+	Queue
 	mu     sync.Mutex
 	failed bool
 }
@@ -311,12 +311,12 @@ func (f *failOnce) Enqueue(ctx context.Context, items []queue.Item) error {
 	if first {
 		return errors.New("redis went away")
 	}
-	return f.FanoutQueue.Enqueue(ctx, items)
+	return f.Queue.Enqueue(ctx, items)
 }
 
 func TestChunkCrashAfterCommit(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, envConfig{chunk: 20, queue: func(q *queue.Queue) FanoutQueue { return &failOnce{FanoutQueue: q} }})
+	e := newEnv(t, envConfig{chunk: 20, queue: func(q *queue.Queue) Queue { return &failOnce{Queue: q} }})
 	e.users(50)
 	e.template(domain.ChannelEmail)
 	id := e.broadcast(domain.ChannelEmail)

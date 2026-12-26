@@ -54,12 +54,12 @@ type twilioResponse struct {
 
 // Twilio error codes (https://www.twilio.com/docs/api/errors).
 const (
-	twilioInvalidTo     = 21211 // 'To' is not a valid phone number
-	twilioNotMobile     = 21614 // 'To' is not a mobile number
-	twilioUnsubscribed  = 21610 // the recipient replied STOP
-	twilioUnverified    = 21608 // trial account: the number isn't verified
-	twilioTooManyReqs   = 20429
-	twilioAuthFailed    = 20003 // authentication failed
+	twilioInvalidTo    = 21211 // 'To' is not a valid phone number
+	twilioNotMobile    = 21614 // 'To' is not a mobile number
+	twilioUnsubscribed = 21610 // the recipient replied STOP
+	twilioUnverified   = 21608 // trial account: the number isn't verified
+	twilioTooManyReqs  = 20429
+	twilioAuthFailed   = 20003 // authentication failed
 )
 
 // Send implements provider.Sender. ProviderMsgID is the message SID. The

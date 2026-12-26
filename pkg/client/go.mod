@@ -1,4 +1,4 @@
 module github.com/zeayush/notification-system-go/pkg/client
 
 // Standard library only: importing the SDK pulls in nothing else.
-go 1.25.0
+go 1.26.0

@@ -87,7 +87,7 @@ func (s *smsFakes) msg91(w http.ResponseWriter, r *http.Request) {
 		"requestId": reqID,
 		"report":    []map[string]string{{"number": rcpt["mobiles"], "status": "1", "desc": "DELIVERED", "date": time.Now().UTC().Format(time.DateTime)}},
 	}})
-	s.later(s.k.get("msg91").DLRDelayMS, func(ctx context.Context) (*http.Request, error) {
+	s.later(s.k.get("msg91").DLRDelayMS, func(ctx context.Context) (*http.Request, error) { //nolint:contextcheck // the report outlives this request
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.msg91DLRURL, bytes.NewReader(dlr))
 		if err == nil {
 			req.Header.Set("Content-Type", "application/json")
@@ -130,8 +130,8 @@ func (s *smsFakes) twilio(w http.ResponseWriter, r *http.Request) {
 	form := url.Values{"MessageSid": {sid}, "MessageStatus": {"delivered"}, "To": {to}}
 	sig := receipts.TwilioSignature(s.twilioToken, callback, form)
 	target := rebase(callback, s.callbackBase)
-	s.later(s.k.get("twilio").DLRDelayMS, func(ctx context.Context) (*http.Request, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))
+	s.later(s.k.get("twilio").DLRDelayMS, func(ctx context.Context) (*http.Request, error) { //nolint:contextcheck // the report outlives this request
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode())) //nolint:gosec // a local fake calling back the URL its caller asked for, as Twilio does
 		if err == nil {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			req.Header.Set("X-Twilio-Signature", sig)

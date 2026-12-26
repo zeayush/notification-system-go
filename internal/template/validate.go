@@ -173,7 +173,7 @@ func (c *compiled) references() (map[string]bool, error) {
 			continue
 		}
 		w := walker{field: name, used: used}
-		w.list(t.Tree.Root, true)
+		w.list(t.Root, true)
 		if w.err != nil {
 			return nil, w.err
 		}

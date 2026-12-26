@@ -17,7 +17,7 @@ var (
 	// replayed. It was not sent again. Permanent for the client.
 	ErrIdempotencyWindowExpired = errors.New("idempotency window expired: the original request was accepted, " +
 		"but its response is no longer stored")
-	ErrForbidden            = errors.New("forbidden")
+	ErrForbidden = errors.New("forbidden")
 	// ErrConflict is a uniqueness or state conflict, e.g. publishing a missing version.
 	ErrConflict = errors.New("conflict")
 	// ErrUnavailable means a dependency is down or saturated; the client should retry.

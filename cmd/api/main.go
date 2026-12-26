@@ -131,18 +131,18 @@ func run() int {
 	}
 
 	srv := httpapi.New(cfg.HTTPAddr, httpapi.Deps{
-		Log:            log,
-		Registry:       reg,
-		Auth:           st,
-		Users:          st,
-		Templates:      template.NewAdmin(st, renderer),
-		Dispatch:       sender,
-		Notifications:  st,
-		PingPostgres:   st.Ping,
-		PingRedis:      func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
-		Receipts:       rcpt,
-		Signer:         signer,
-		Demo:           demo,
+		Log:           log,
+		Registry:      reg,
+		Auth:          st,
+		Users:         st,
+		Templates:     template.NewAdmin(st, renderer),
+		Dispatch:      sender,
+		Notifications: st,
+		PingPostgres:  st.Ping,
+		PingRedis:     func(ctx context.Context) error { return rdb.Ping(ctx).Err() },
+		Receipts:      rcpt,
+		Signer:        signer,
+		Demo:          demo,
 		Webhooks: httpapi.Webhooks{
 			Receipts:        rcpt,
 			MSG91Secret:     cfg.SMS.MSG91.WebhookSecret.Reveal(),
@@ -182,11 +182,11 @@ func healthcheck(addr string) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil) //nolint:gosec // our own listen address
 	if err != nil {
 		return 1
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := http.DefaultClient.Do(req) //nolint:gosec // our own listen address
 	if err != nil {
 		return 1
 	}

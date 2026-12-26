@@ -107,7 +107,7 @@ func runProbe(ctx context.Context, stop context.CancelFunc, args []string) int {
 	stop() // a second interrupt now kills the process
 
 	fmt.Fprintf(os.Stderr, "otp-probe: %d sent, waiting %v for deliveries\n", len(probes), *settle)
-	lookup := context.Background()
+	lookup := context.WithoutCancel(ctx) // the interrupt that ended the run mustn't end the lookups
 	deadline := time.Now().Add(*settle)
 	for i := range probes {
 		p := &probes[i]

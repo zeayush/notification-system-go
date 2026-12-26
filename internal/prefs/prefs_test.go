@@ -49,19 +49,29 @@ func TestResolveRules(t *testing.T) {
 		address string
 	}{
 		{"whatsapp", input(wa, nil), domain.StatusSkipped, domain.SkipUnsupportedChannel, ""},
-		{"no template source", input(email, func(in *prefs.Input) { delete(in.HasSource, email) }),
-			domain.StatusSkipped, domain.SkipNoTemplate, ""},
+		{
+			"no template source", input(email, func(in *prefs.Input) { delete(in.HasSource, email) }),
+			domain.StatusSkipped, domain.SkipNoTemplate, "",
+		},
 		{"no email", input(email, func(in *prefs.Input) { in.State.Email = "" }), domain.StatusSkipped, domain.SkipNoAddress, ""},
-		{"invalid phone beats a stored one", input(sms, func(in *prefs.Input) { in.State.PhoneInvalid = true }),
-			domain.StatusSkipped, domain.SkipInvalidAddress, ""},
+		{
+			"invalid phone beats a stored one", input(sms, func(in *prefs.Input) { in.State.PhoneInvalid = true }),
+			domain.StatusSkipped, domain.SkipInvalidAddress, "",
+		},
 		{"no phone", input(sms, func(in *prefs.Input) { in.State.Phone = "" }), domain.StatusSkipped, domain.SkipNoAddress, ""},
 		{"no device", input(push, func(in *prefs.Input) { in.State.ActiveDevices = 0 }), domain.StatusSkipped, domain.SkipNoDevice, ""},
-		{"suppressed", input(email, func(in *prefs.Input) { in.State.Suppressed[email] = true }),
-			domain.StatusSkipped, domain.SkipSuppressed, ""},
-		{"opted out", input(sms, func(in *prefs.Input) { in.State.Enabled[sms] = false }),
-			domain.StatusSkipped, domain.SkipOptedOut, ""},
-		{"no default row means disabled", input(sms, func(in *prefs.Input) { delete(in.State.Enabled, sms) }),
-			domain.StatusSkipped, domain.SkipOptedOut, ""},
+		{
+			"suppressed", input(email, func(in *prefs.Input) { in.State.Suppressed[email] = true }),
+			domain.StatusSkipped, domain.SkipSuppressed, "",
+		},
+		{
+			"opted out", input(sms, func(in *prefs.Input) { in.State.Enabled[sms] = false }),
+			domain.StatusSkipped, domain.SkipOptedOut, "",
+		},
+		{
+			"no default row means disabled", input(sms, func(in *prefs.Input) { delete(in.State.Enabled, sms) }),
+			domain.StatusSkipped, domain.SkipOptedOut, "",
+		},
 		{"email pending", input(email, nil), domain.StatusPending, "", "asha@example.com"},
 		{"sms pending", input(sms, nil), domain.StatusPending, "", "+919812345678"},
 		{"push pending, no address", input(push, nil), domain.StatusPending, "", ""},

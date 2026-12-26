@@ -170,7 +170,7 @@ func TestPreviewRoute(t *testing.T) {
 	}
 
 	for body, field := range map[string]string{
-		`{"locale":"english please"}`:         "locale",
+		`{"locale":"english please"}`:          "locale",
 		`{"user":{"timezone":"Mars/Olympus"}}`: "user.timezone",
 	} {
 		rec := h.do(t, http.MethodPost, "/v1/templates/booking_confirmed/preview", h.adminKey, body)

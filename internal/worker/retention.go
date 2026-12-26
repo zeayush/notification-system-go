@@ -99,7 +99,9 @@ func (r *Retention) Pass(ctx context.Context) error {
 	}{
 		{"events", func(ctx context.Context) (int64, error) { return r.st.DeleteEvents(ctx, boundary, r.cfg.Batch) }},
 		{"receipts", func(ctx context.Context) (int64, error) { return r.st.DeleteReceipts(ctx, r.cfg.Receipts, r.cfg.Batch) }},
-		{"responses", func(ctx context.Context) (int64, error) { return r.st.ClearResponses(ctx, r.cfg.Responses, r.cfg.Batch) }},
+		{"responses", func(ctx context.Context) (int64, error) {
+			return r.st.ClearResponses(ctx, r.cfg.Responses, r.cfg.Batch)
+		}},
 	}
 	attrs := []any{slog.Duration("took", 0)}
 	for _, s := range steps {

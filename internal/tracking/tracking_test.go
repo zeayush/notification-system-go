@@ -123,14 +123,18 @@ func TestRewriteLinks(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, in, want string }{
 		{"plain", `<p><a href="https://x.example/a">A</a></p>`, `<p><a href="https://t.example/c?u=https://x.example/a">A</a></p>`},
-		{"entities round-trip", `<a href="https://x.example/?a=1&amp;b=2" class=btn>B</a>`,
-			`<a href="https://t.example/c?u=https://x.example/?a=1&amp;b=2" class="btn">B</a>`},
+		{
+			"entities round-trip", `<a href="https://x.example/?a=1&amp;b=2" class=btn>B</a>`,
+			`<a href="https://t.example/c?u=https://x.example/?a=1&amp;b=2" class="btn">B</a>`,
+		},
 		{"mailto untouched", `<a href="mailto:a@b.co">m</a>`, `<a href="mailto:a@b.co">m</a>`},
 		{"anchor untouched", `<a href="#top">t</a>`, `<a href="#top">t</a>`},
 		{"relative untouched", `<a href="/x">r</a>`, `<a href="/x">r</a>`},
 		{"notrack respected", `<a data-notrack href="https://x.example">n</a>`, `<a data-notrack href="https://x.example">n</a>`},
-		{"outlook comment byte-identical", `<!--[if mso]><table><tr><td><![endif]--><A HREF='https://x.example'>o</A>`,
-			`<!--[if mso]><table><tr><td><![endif]--><a href="https://t.example/c?u=https://x.example">o</A>`},
+		{
+			"outlook comment byte-identical", `<!--[if mso]><table><tr><td><![endif]--><A HREF='https://x.example'>o</A>`,
+			`<!--[if mso]><table><tr><td><![endif]--><a href="https://t.example/c?u=https://x.example">o</A>`,
+		},
 	}
 	for _, tt := range tests {
 		got, err := tracking.RewriteLinks(tt.in, track)
@@ -146,6 +150,22 @@ func TestRewriteLinksSkipsWhenFnDeclines(t *testing.T) {
 	got, _ := tracking.RewriteLinks(in, func(string) (string, bool) { return "", false })
 	if got != in {
 		t.Fatalf("got %s", got)
+	}
+}
+
+// The tokenizer lower-cases names and decodes entities in the buffer Raw points
+// into, so tags that aren't rewritten must be copied before they are parsed.
+func TestRewriteLinks_UntouchedTagsKeepTheirBytes(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{
+		`<img src="https://cdn.example/i?a=1&amp;b=2&amp;c=3" alt="Q&amp;A">`,
+		`<TABLE CellPadding="0"><TR><TD>x</TD></TR></TABLE>`,
+		`<A HREF="mailto:a@b.example?subject=x&amp;body=y">mail</A>`,
+	} {
+		got, err := tracking.RewriteLinks(in, func(string) (string, bool) { return "https://t.example", true })
+		if err != nil || got != in {
+			t.Errorf("RewriteLinks changed a tag it shouldn't (err %v):\n in %s\nout %s", err, in, got)
+		}
 	}
 }
 

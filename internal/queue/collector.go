@@ -74,11 +74,13 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	}
 	zcard := pipe.ZCard(ctx, KeyDelayed)
 	// Exec reports the first failed command, and a missing group (NOGROUP)
-	// on one stream is not an outage, so per-command errors are checked
-	// below. ZCARD can't fail on a reachable Redis (a missing key is 0): its
-	// error means the round trip failed.
-	_, _ = pipe.Exec(ctx)
-	if zcard.Err() != nil {
+	// on one stream is not an outage, so replies are checked one by one below.
+	// Any other error means the round trip failed. It has to come from Exec:
+	// when go-redis can't get a connection it returns the error there and
+	// leaves the commands without one, so they look like successes with nil
+	// results. ZCARD can't fail on a reachable Redis (a missing key is 0), so
+	// its error means the connection broke part-way through the replies.
+	if _, err := pipe.Exec(ctx); (err != nil && !isReply(err)) || zcard.Err() != nil {
 		return // report nothing
 	}
 
@@ -95,6 +97,13 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 		}
 	}
 	ch <- prometheus.MustNewConstMetric(c.delayed, prometheus.GaugeValue, float64(zcard.Val()))
+}
+
+// isReply reports whether err is a reply from Redis (an error reply or nil), as
+// opposed to a failure to reach it.
+func isReply(err error) bool {
+	var reply redis.Error
+	return errors.As(err, &reply)
 }
 
 // isNoGroup reports Redis's NOGROUP error: the stream or its group doesn't

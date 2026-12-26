@@ -68,7 +68,7 @@ func NewDemo(files fs.FS, cfg DemoConfig) (*Demo, error) {
 	}
 	// encoding/json escapes <, >, &, U+2028 and U+2029, so the object is
 	// safe to embed in a script.
-	b, err := json.Marshal(cfg)
+	b, err := json.Marshal(cfg) //nolint:gosec // the demo-scope key is public by design: it ships in the page
 	if err != nil {
 		return nil, fmt.Errorf("demo config: %w", err)
 	}

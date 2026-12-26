@@ -123,7 +123,7 @@ func levelFor(status int) slog.Level {
 func recoverPanics(log *slog.Logger, m *metrics, e *errorWriter) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer func() {
+			defer func() { //nolint:contextcheck // logging a panic needs no context
 				rec := recover()
 				if rec == nil {
 					return

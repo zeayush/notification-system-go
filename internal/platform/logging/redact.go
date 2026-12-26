@@ -54,7 +54,12 @@ var (
 // "550 <a@b.com> unknown user") before it is stored or logged, not a licence to
 // log addresses.
 func Scrub(s string) string {
-	s = emailRe.ReplaceAllStringFunc(s, MaskEmail)
+	// Matches don't overlap, so in "a@b.com@c.com" one pass masks the first
+	// address and leaves "b.com@c.com". Each pass puts a "*" before at least
+	// one "@", which then can't match again, so this ends.
+	for emailRe.MatchString(s) {
+		s = emailRe.ReplaceAllStringFunc(s, MaskEmail)
+	}
 	return digitsRe.ReplaceAllStringFunc(s, func(d string) string {
 		return strings.Repeat("*", len(d)-2) + d[len(d)-2:]
 	})
