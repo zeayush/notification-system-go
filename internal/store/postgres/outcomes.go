@@ -11,12 +11,12 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// Statuses, fenced by the attempt number (A1): an outcome applies only if the
+// Statuses, fenced by the attempt number: an outcome applies only if the
 // row is still SENDING under the same claim. A worker whose lease expired and
 // whose row was claimed again matches nothing here.
 //
 // enqueued_at = now() for RETRY because the writer ZADDed the retry before
-// this commit (A6), so R1 must not treat the row as never enqueued.
+// this commit, so R1 must not treat the row as never enqueued.
 //
 // Index: deliveries_pkey.
 const applyOutcomesSQL = `
@@ -58,7 +58,7 @@ SELECT channel, address, 'invalid' FROM deliveries
 ON CONFLICT (channel, address) DO NOTHING`
 
 // ApplyOutcomes persists outs in one transaction and returns the IDs whose
-// status changed. An outcome that lost its fencing check (A1) changes no
+// status changed. An outcome that lost its fencing check changes no
 // status; its events are still stored, retyped as stale_outcome with the
 // original type in meta, so lease-expiry duplicates are counted, not guessed.
 // Token disables and suppressions apply either way.

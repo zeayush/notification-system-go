@@ -130,7 +130,7 @@ WHERE t.key = $1
 ORDER BY v.channel, v.locale`
 
 // VersionMeta is ActiveMeta for a pinned version, published or not: a broadcast
-// keeps the version it was accepted with (PLAN §22). ActiveVersion in the result
+// keeps the version it was accepted with. ActiveVersion in the result
 // is that version. Errors: domain.ErrTemplateNotFound.
 func (s *Store) VersionMeta(ctx context.Context, key string, version int) (domain.TemplateMeta, error) {
 	return s.meta(ctx, versionMetaSQL, key, version)

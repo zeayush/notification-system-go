@@ -118,7 +118,7 @@ func TestWriter_FullBatchFlushesWithoutWaiting(t *testing.T) {
 	})
 }
 
-// Order A6, and a retried flush resumes instead of repeating Delay/Apply.
+// Delay, apply, ack in that order, and a retried flush resumes instead of repeating Delay/Apply.
 func TestWriter_OrderAndRetryResumes(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

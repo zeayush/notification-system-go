@@ -18,7 +18,7 @@ func refIDs(refs []domain.QueuedRef) map[uuid.UUID]domain.QueuedRef {
 	return out
 }
 
-// The A2/A3 regression: a PENDING row due in 30 minutes, whether enqueued an
+// A PENDING row due in 30 minutes, whether enqueued an
 // hour ago or never, is not lost, just early. Neither R1 nor R5 may return it.
 func TestSweepRules_NeverTouchAFutureRow(t *testing.T) {
 	t.Parallel()

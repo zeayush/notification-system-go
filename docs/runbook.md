@@ -33,7 +33,7 @@ Real providers, real phone. The apps run on the host, so they use your `.env`:
 4. `ME_EMAIL=… ME_PHONE=+91… make demo`. Open the printed `/demo/` URL on the
    phone and enable notifications for `demo_me`.
 
-## Tuning loop (Day 10)
+## Tuning loop
 
 Run `USERS=1000000 make demo-broadcast`, then look in this order:
 
@@ -70,9 +70,9 @@ PRIORITY_ISOLATION=false make bench && P99_FACTOR=1000 make demo-broadcast
 
 (`P99_FACTOR=1000` because without isolation the probe is expected to fail
 the 2× bound; that's the point.) Chart `e2e_ms` from the four CSVs
-(idle/during × on/off): it's the blog's centrepiece.
+(idle/during × on/off) to compare them.
 
-## Chaos matrix (Day 11)
+## Chaos matrix
 
 Start a broadcast for the scenarios that need one:
 

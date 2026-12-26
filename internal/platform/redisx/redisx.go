@@ -31,7 +31,7 @@ type Config struct {
 //
 // A bad URL returns (nil, err): that's a configuration error. A failed ping
 // returns the client **and** the error, because the API must start while Redis
-// is down (PLAN §8 step 7); the caller decides whether that is fatal. go-redis
+// is down; the caller decides whether that is fatal. go-redis
 // reconnects on its own once Redis is back.
 func Open(ctx context.Context, c Config) (*redis.Client, error) {
 	opt, err := redis.ParseURL(c.URL)

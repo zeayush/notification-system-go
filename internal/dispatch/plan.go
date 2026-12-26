@@ -36,7 +36,7 @@ func (p planned) laterIDs() []uuid.UUID {
 
 // plan turns decisions into delivery rows and queue items. It is pure.
 //
-// A2: NextAttemptAt is the not-before time for every queued state, set on every
+// NextAttemptAt is the not-before time for every queued state, set on every
 // row whoever enqueues it. A delayed item that the sweeper re-adds early, or a
 // stream entry that arrives before send_at, still can't be claimed too soon.
 //

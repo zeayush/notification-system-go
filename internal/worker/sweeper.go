@@ -38,8 +38,8 @@ type SweepConfig struct {
 // thousand deliveries.
 const chunkRepairsPerPass = 20
 
-// Sweeper rebuilds lost queue state from Postgres (PLAN §10 as redesigned by
-// A3). It is what makes Redis disposable.
+// Sweeper rebuilds lost queue state from Postgres.
+// It is what makes Redis disposable.
 //
 // Every rule is "make sure an entry exists", never "move this row on the
 // assumption that nothing else will", so a pass is idempotent: running it
@@ -135,8 +135,8 @@ func (s *Sweeper) Pass(ctx context.Context) error {
 }
 
 // committedChunks is R7: a chunk whose rows committed but whose worker died
-// before FinishChunk. Its PENDING rows were inserted with enqueued_at set
-// (A4), so R1 doesn't see them; this re-adds them and finishes the chunk.
+// before FinishChunk. Its PENDING rows were inserted with enqueued_at set,
+// so R1 doesn't see them; this re-adds them and finishes the chunk.
 func (s *Sweeper) committedChunks(ctx context.Context) error {
 	refs, err := s.store.CommittedChunks(ctx, s.cfg.ChunkGrace, chunkRepairsPerPass)
 	if err != nil {
@@ -295,7 +295,7 @@ func (s *Sweeper) rebuildChunks(ctx context.Context) (int, error) {
 }
 
 // requeue puts due rows on their stream and future ones in the delayed set at
-// their not-before time (A2). Due was computed by the database (A11).
+// their not-before time. Due was computed by the database.
 func (s *Sweeper) requeue(ctx context.Context, refs []domain.QueuedRef) error {
 	var (
 		now   []queue.Item

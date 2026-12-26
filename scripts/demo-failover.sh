@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SMS failover and the circuit breaker (PLAN §19): MSG91 fails every send,
+# SMS failover and the circuit breaker: MSG91 fails every send,
 # SMS keeps going out through Twilio, the breaker opens; MSG91 recovers, a
 # half-open probe closes the breaker, and SMS goes back to MSG91.
 #

@@ -20,7 +20,7 @@ func countRows(t *testing.T, db *pgxpool.Pool, sql string) int {
 	return n
 }
 
-// The receipt race (PLAN §24.8 E): MSG91's DLR arrives before the worker has
+// The receipt race: MSG91's DLR arrives before the worker has
 // stored the request ID. It is parked unmatched, then applied once SENT is
 // written, with exactly one delivered event.
 func TestReconcile_EarlyDLRIsAppliedOnceSent(t *testing.T) {

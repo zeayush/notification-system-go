@@ -87,10 +87,10 @@ func TestClaim_OnlyDueRows(t *testing.T) {
 	withinSkew := pgtest.InsertDelivery(t, db, pgtest.DeliveryRow{Status: "RETRY", NextAttemptAt: time.Now().Add(time.Second)})
 	got := claimIDs(t, st, future, withinSkew)
 	if _, ok := got[future]; ok {
-		t.Error("a row due in a minute was claimed (A2)")
+		t.Error("a row due in a minute was claimed")
 	}
 	if _, ok := got[withinSkew]; !ok {
-		t.Error("a row due within the skew was not claimed (A11)")
+		t.Error("a row due within the skew was not claimed")
 	}
 }
 

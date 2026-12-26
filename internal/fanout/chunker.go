@@ -35,7 +35,7 @@ type ChunkerConfig struct {
 	CacheTTL time.Duration
 }
 
-// Chunker expands chunks into deliveries (PLAN §9 "Chunk worker", A4, A7).
+// Chunker expands chunks into deliveries.
 //
 // Crash table: every row ends with exact counts, because each step is
 // idempotent and the next one re-derives its input from Postgres.
@@ -194,14 +194,14 @@ func (c *Chunker) process(ctx context.Context, it queue.FanoutItem) error {
 	var ds []domain.Delivery
 	// A cancelled broadcast needs no recipients: CommitChunk closes the chunk.
 	// The cached status may be stale the other way (cancelled since), which
-	// CommitChunk also handles (A7).
+	// CommitChunk also handles.
 	if n.Status != domain.NotificationCancelling && n.Status != domain.NotificationCancelled {
 		chunk, err := c.store.Chunk(ctx, domain.ChunkRef{NotificationID: n.ID, ChunkNo: it.ChunkNo})
 		if err != nil {
 			return err
 		}
 		// The pinned version: a template published mid-broadcast must not
-		// change which channels later chunks get (PLAN §22).
+		// change which channels later chunks get.
 		meta, err := c.catalog.Version(ctx, n.TemplateKey, n.TemplateVersion)
 		if err != nil {
 			return err
@@ -237,7 +237,7 @@ func (c *Chunker) process(ctx context.Context, it queue.FanoutItem) error {
 // implementation as a transactional send, so the rules live in one place.
 // Microseconds per user; one rule set is worth more than the CPU SQL would
 // save. SKIPPED rows are inserted too: "why didn't user X get it?" has an
-// answer (PLAN §9).
+// answer.
 func (c *Chunker) decide(n domain.Notification, meta domain.TemplateMeta, rs []domain.ChunkRecipient) []domain.Delivery {
 	channels := n.Channels
 	if channels == nil {
@@ -260,7 +260,7 @@ func (c *Chunker) decide(n domain.Notification, meta domain.TemplateMeta, rs []d
 				SkipReason:     dec.Reason,
 				Address:        dec.Address,
 				MaxAttempts:    max(1, c.cfg.MaxAttempts[dec.Channel]),
-				// NextAttemptAt and EnqueuedAt are the database's now() (A4, A11).
+				// NextAttemptAt and EnqueuedAt are the database's now().
 			})
 		}
 	}

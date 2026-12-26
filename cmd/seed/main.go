@@ -1,5 +1,5 @@
 // Command seed loads realistic users fast and reproducibly, for the 1M
-// broadcast benchmark (PLAN §19 demo-broadcast).
+// broadcast benchmark.
 //
 //	seed [--users 1000000] [--seed 42] [--batch 50000] [--prefix seed_] [--truncate]
 //	     [--email 0.85] [--phone 0.60] [--devices 0.30] [--dead 0.01]

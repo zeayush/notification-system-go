@@ -106,7 +106,7 @@ func TestBroadcastProgressAndCancel(t *testing.T) {
 		t.Errorf("progress = %+v", got)
 	}
 	if fb.tenancy == nil || *fb.tenancy != h.sendClient {
-		t.Errorf("tenancy = %v, want the send client (A13)", fb.tenancy)
+		t.Errorf("tenancy = %v, want the send client", fb.tenancy)
 	}
 
 	if rec := h.do(t, http.MethodPost, "/v1/broadcasts/"+id.String()+"/cancel", h.adminKey, ""); rec.Code != http.StatusAccepted {

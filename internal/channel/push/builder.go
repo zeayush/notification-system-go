@@ -10,8 +10,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/worker"
 )
 
-// Builder adds receipt and click tracking to the base push message (PLAN
-// §24.5):
+// Builder adds receipt and click tracking to the base push message:
 //
 //   - data.rt is a signed push-receipt token. The device posts it back with
 //     "delivered" or "opened" (POST /v1/receipts/push); FCM itself tells the

@@ -16,7 +16,7 @@ const (
 	ChannelEmail Channel = "email"
 	ChannelSMS   Channel = "sms"
 	// ChannelWhatsApp is accepted for compatibility with the hotel's kinds table and
-	// is always SKIPPED with SkipUnsupportedChannel (PLAN §0).
+	// is always SKIPPED with SkipUnsupportedChannel.
 	ChannelWhatsApp Channel = "whatsapp"
 )
 

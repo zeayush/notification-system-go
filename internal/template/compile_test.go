@@ -66,7 +66,7 @@ func TestExecuteEmail(t *testing.T) {
 	}
 }
 
-// A20: a missing optional variable is "", so {{if}} skips it and nothing prints
+// A missing optional variable is "", so {{if}} skips it and nothing prints
 // "<no value>". A mandatory category has no unsubscribe URL, so no link.
 func TestExecuteOptionalAndNoUnsubscribe(t *testing.T) {
 	t.Parallel()

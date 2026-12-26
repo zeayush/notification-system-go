@@ -1,4 +1,4 @@
--- The demo scope (Day 6): an API key the web push demo page can ship to the
+-- The demo scope: an API key the web push demo page can ship to the
 -- browser. It may only register devices for demo_ users (internal/httpapi).
 
 -- +goose Up

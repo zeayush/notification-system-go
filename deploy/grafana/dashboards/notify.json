@@ -320,7 +320,7 @@
     },
     {
       "type": "timeseries",
-      "title": "API requests/s by status; stale outcomes (A1)",
+      "title": "API requests/s by status; stale outcomes",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

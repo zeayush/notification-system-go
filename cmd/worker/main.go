@@ -1,6 +1,6 @@
 // Command worker runs the delivery pools, the delayed-queue mover, the repair
 // sweeper (with the daily retention job), the receipt reconciler and the
-// broadcast fan-out; WORKER_ROLES chooses which (PLAN §24.13). It is wiring
+// broadcast fan-out; WORKER_ROLES chooses which. It is wiring
 // only.
 package main
 
@@ -44,7 +44,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-// shutdownCeiling bounds the drain after SIGTERM (PLAN §24.6 step 7). It
+// shutdownCeiling bounds the drain after SIGTERM. It
 // must stay under the orchestrator's kill grace period (30s by default).
 const shutdownCeiling = 25 * time.Second
 
@@ -99,7 +99,7 @@ func runWorker() int {
 	st := postgres.New(pool, ids.V7{})
 	queue.SetPriorityIsolation(cfg.PriorityIsolation)
 	q := queue.New(rdb, log)
-	// The reader recreates a missing group by itself (A5); this only saves the
+	// The reader recreates a missing group by itself; this only saves the
 	// first read the round trip.
 	if err := q.EnsureGroups(ctx); err != nil {
 		log.Warn("create consumer groups", logging.Err(err))

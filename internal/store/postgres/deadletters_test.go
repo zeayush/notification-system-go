@@ -79,7 +79,7 @@ func TestRedrive(t *testing.T) {
 	_ = db.QueryRow(ctx, `SELECT attempts, max_attempts, last_error, enqueued_at FROM deliveries WHERE id = $1`, id).
 		Scan(&attempts, &maxAttempts, &lastErr, &enqueued)
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM delivery_events WHERE delivery_id = $1 AND type = 'redriven'`, id).Scan(&events)
-	// attempts is the fencing token (A1): it keeps counting, and the limit grows.
+	// attempts is the fencing token: it keeps counting, and the limit grows.
 	if attempts != 4 || maxAttempts != 8 || lastErr != nil || enqueued != nil || events != 1 {
 		t.Errorf("row: attempts %d/%d, last_error %v, enqueued %v, %d events; want 4/8, NULL, NULL, 1",
 			attempts, maxAttempts, lastErr, enqueued, events)

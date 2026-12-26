@@ -86,7 +86,7 @@ WHERE user_id = $1 AND address IS NOT NULL`
 const deleteUserSQL = `DELETE FROM users WHERE id = $1`
 
 // DeleteUser removes the user's contact data, devices and preferences, and
-// scrubs the address snapshots in their deliveries, in one transaction (A12).
+// scrubs the address snapshots in their deliveries, in one transaction.
 // Delivery rows stay, anonymised, as history; active ones are SKIPPED with
 // no_address at claim time. A missing user is domain.ErrNotFound.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {

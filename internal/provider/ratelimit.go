@@ -7,7 +7,7 @@ import (
 )
 
 // RateLimit keeps a provider's sends under rps per second, with burst, in
-// this process (PLAN §24.5). The configured rate is each replica's share of
+// this process. The configured rate is each replica's share of
 // the provider's limit (MSG91_RPS, TWILIO_RPS): N replicas send at N×rps.
 //
 // A send waits for a token. If the context's deadline comes before the next

@@ -1,6 +1,6 @@
 // Package migrations embeds the goose SQL migrations and applies them.
 //
-// cmd/migrate (the one-shot compose job, A14) and the test harness
+// cmd/migrate (the one-shot compose job) and the test harness
 // (internal/testutil/pgtest) both call Up, so tests run against exactly the
 // schema that ships.
 package migrations

@@ -10,7 +10,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/testutil/pgtest"
 )
 
-// The A1 regression test: a worker whose lease expired and whose row was
+// A worker whose lease expired and whose row was
 // claimed again can't overwrite the newer attempt.
 func TestApplyOutcomes_StaleAttemptIsFenced(t *testing.T) {
 	t.Parallel()
@@ -96,7 +96,7 @@ func TestApplyOutcomes_RetryTokensAndSuppression(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !at.Equal(next) || enqueued == nil || lastErr != "http_503" {
-		t.Errorf("retry row: next %v enqueued %v err %q; want %v, set (A6), http_503", at, enqueued, lastErr, next)
+		t.Errorf("retry row: next %v enqueued %v err %q; want %v, set, http_503", at, enqueued, lastErr, next)
 	}
 	var suppressed, disabled int
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM suppressions WHERE channel = 'email' AND address = 'gone@example.com'`).Scan(&suppressed)

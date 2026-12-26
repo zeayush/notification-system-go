@@ -7,8 +7,8 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// Re-registering a token moves it to the new user and re-enables it (PLAN §22:
-// the same FCM token registered by a different user moves).
+// Re-registering a token moves it to the new user and re-enables it: a
+// device that changes hands keeps its FCM token.
 // Index: devices_token_key (ON CONFLICT target).
 const registerDeviceSQL = `
 INSERT INTO devices (id, user_id, platform, token)

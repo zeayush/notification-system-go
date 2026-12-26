@@ -1,4 +1,4 @@
--- The proof that a broadcast lost and duplicated nothing (PLAN §19).
+-- The proof that a broadcast lost and duplicated nothing.
 --
 --   psql -v bid=<broadcast id> -f scripts/invariants.sql
 --   docker compose -f deploy/docker-compose.yml exec -T postgres \

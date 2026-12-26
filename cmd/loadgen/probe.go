@@ -32,7 +32,7 @@ type probe struct {
 // The sink and the probe must share a clock (one machine).
 //
 // Run it at idle and during a 1M broadcast, with -label idle / during, and
-// compare (PLAN §19): the broadcast must not slow it down much, because high
+// compare: the broadcast must not slow it down much, because high
 // priority has its own streams and pools. -channel must be one the broadcast
 // uses too, or the comparison proves nothing: the default broadcast is
 // email + push, so the probe defaults to email.

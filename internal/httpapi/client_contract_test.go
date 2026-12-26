@@ -11,7 +11,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// The SDK keeps its own copy of the request DTOs (PLAN §24.1 rule 6). Its
+// The SDK keeps its own copy of the request DTOs. Its
 // test writes the body of a send with every field set to this golden file;
 // this test decodes the same bytes the way the handler does, strictly. A
 // field renamed or added on either side fails one of the two tests.

@@ -1,14 +1,14 @@
 // Package worker sends deliveries: per (channel, priority) pools that read a
 // stream, claim rows, render, send and record outcomes, plus the repair
-// sweeper that rebuilds lost queue state from Postgres (PLAN §10, §24.6).
+// sweeper that rebuilds lost queue state from Postgres.
 //
 // The guarantees, and where each is enforced:
 //   - At-least-once: an entry is acked only after its outcome is durable
 //     (writer.go); anything lost in between is re-queued by the sweeper.
-//   - No send before its time: the claim refuses rows that aren't due (A2).
+//   - No send before its time: the claim refuses rows that aren't due.
 //   - A late worker can't overwrite a newer attempt: outcomes are fenced by
-//     the attempt number (A1).
-//   - Redis is disposable: the sweeper rebuilds it from Postgres (A3).
+//     the attempt number.
+//   - Redis is disposable: the sweeper rebuilds it from Postgres.
 //
 // It depends on small interfaces, declared here and satisfied by
 // *postgres.Store and *queue.Queue, so the pool logic is testable with fakes.
@@ -29,7 +29,7 @@ import (
 type deliveryStore interface {
 	// ClaimBatch moves due rows to SENDING and returns them with everything a send needs.
 	ClaimBatch(ctx context.Context, ids []uuid.UUID, lease, skew time.Duration) ([]domain.ClaimedDelivery, error)
-	// ApplyOutcomes persists outcomes whose fencing token still matches (A1) and returns their IDs.
+	// ApplyOutcomes persists outcomes whose fencing token still matches and returns their IDs.
 	ApplyOutcomes(ctx context.Context, outs []domain.Outcome) (applied []uuid.UUID, err error)
 }
 
@@ -50,13 +50,13 @@ type processor interface {
 }
 
 // Builder turns a claimed delivery and its rendered content into a provider
-// message. BaseBuilder is the channel-agnostic mapping; Days 5–7 add
-// tracking-aware builders that call it first.
+// message. BaseBuilder is the channel-agnostic mapping; the
+// channels' tracking-aware builders call it first.
 type Builder interface {
 	Build(d domain.ClaimedDelivery, r template.Rendered) (provider.Message, error)
 }
 
-// MetaFunc supplies per-delivery template metadata (the unsubscribe URL, Day 5).
+// MetaFunc supplies per-delivery template metadata (the unsubscribe URL).
 type MetaFunc func(d domain.ClaimedDelivery) template.MetaVars
 
 // NoMeta is the MetaFunc until tracking exists: the delivery ID only, and no
@@ -66,7 +66,7 @@ func NoMeta(d domain.ClaimedDelivery) template.MetaVars {
 }
 
 type sweepStore interface {
-	// TryAdvisoryLock holds key on a dedicated connection until unlock (A9).
+	// TryAdvisoryLock holds key on a dedicated connection until unlock.
 	TryAdvisoryLock(ctx context.Context, key int64) (unlock func(), ok bool, err error)
 	// NeverEnqueued is R1.
 	NeverEnqueued(ctx context.Context, grace time.Duration, limit int) ([]domain.QueuedRef, error)
@@ -80,7 +80,7 @@ type sweepStore interface {
 	Stale(ctx context.Context, staleAfter time.Duration, limit int) ([]domain.QueuedRef, error)
 	MarkEnqueued(ctx context.Context, ids []uuid.UUID) error
 
-	// Broadcast chunks (A4). UnenqueuedChunks is R6.
+	// Broadcast chunks. UnenqueuedChunks is R6.
 	UnenqueuedChunks(ctx context.Context, grace, requeueAfter time.Duration, limit int) ([]domain.ChunkRef, error)
 	MarkChunksFanoutEnqueued(ctx context.Context, refs []domain.ChunkRef) error
 	// CommittedChunks is R7; ChunkPending and FinishChunk complete it.

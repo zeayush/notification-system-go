@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// stats are latency percentiles in milliseconds (the blog's charts use ms).
+// stats are latency percentiles in milliseconds.
 type stats struct {
 	N    int     `json:"n"`
 	P50  float64 `json:"p50_ms"`

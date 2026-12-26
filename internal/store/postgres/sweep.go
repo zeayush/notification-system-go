@@ -10,10 +10,10 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// The repair sweeper's queries (A3). Each returns the rows whose queue entry
+// The repair sweeper's queries. Each returns the rows whose queue entry
 // it should (re)create, as domain.QueuedRef. They never wait on a worker:
 // selects take no locks, and updates skip locked rows. Every time comparison
-// uses the database clock (A11); durations travel as float seconds.
+// uses the database clock; durations travel as float seconds.
 //
 // Common columns, in QueuedRef order.
 const queuedCols = `id, channel, priority, status, next_attempt_at, next_attempt_at <= now()`
@@ -90,7 +90,7 @@ SELECT id, channel, priority, status, next_attempt_at, true FROM expired`
 // send, and fails for good if that one fails too.
 //
 // A stalled worker that wakes up later can't overwrite the new attempt: its
-// outcome carries the old attempt number and is fenced out (A1).
+// outcome carries the old attempt number and is fenced out.
 func (s *Store) ExpireLeases(ctx context.Context, limit int) ([]domain.QueuedRef, error) {
 	return s.queued(ctx, "expire leases", expireLeasesSQL, limit)
 }
@@ -122,7 +122,7 @@ SELECT id, channel, priority, status, next_attempt_at, due_now FROM moved WHERE 
 
 // PromoteScheduled (R3) moves SCHEDULED rows whose send time is within the
 // horizon to PENDING and returns them, for the delayed set. next_attempt_at
-// is unchanged: the claim still won't take them early (A2). Rows whose
+// is unchanged: the claim still won't take them early. Rows whose
 // notification expired meanwhile become EXPIRED instead; they use up part of
 // limit, so a page can come back short with more to do (the next pass gets
 // them).
@@ -131,7 +131,7 @@ func (s *Store) PromoteScheduled(ctx context.Context, horizon time.Duration, lim
 }
 
 // R4. Keyset over (status, next_attempt_at, id), exactly deliveries_active's
-// key (A10), so each page is an index range scan however deep the backlog.
+// key, so each page is an index range scan however deep the backlog.
 const activePageSQL = `
 SELECT ` + queuedCols + ` FROM deliveries
  WHERE status IN ('PENDING','RETRY')
@@ -172,7 +172,7 @@ RETURNING ` + queuedCols
 // enqueued, for longer than staleAfter: something lost them in a way R1–R4
 // can't see (partial AOF loss, a bug). It sets enqueued_at, so the next pass
 // doesn't return them again for another staleAfter. staleAfter must be well
-// above any healthy backlog's age, or it re-adds healthy entries (A3).
+// above any healthy backlog's age, or it re-adds healthy entries.
 func (s *Store) Stale(ctx context.Context, staleAfter time.Duration, limit int) ([]domain.QueuedRef, error) {
 	return s.queued(ctx, "stale", staleSQL, staleAfter.Seconds(), limit)
 }

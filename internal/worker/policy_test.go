@@ -129,7 +129,7 @@ func TestDecide(t *testing.T) {
 				t.Fatalf("next = %s; want %s", o.Next, tt.next)
 			}
 			if o.DeliveryID != tt.d.ID || o.Attempt != tt.d.Attempts || o.StreamID != tt.d.StreamID || !o.CreatedAt.Equal(tt.d.CreatedAt) {
-				t.Errorf("identity = %s/%d/%s; want %s/%d/%s (A1)", o.DeliveryID, o.Attempt, o.StreamID, tt.d.ID, tt.d.Attempts, tt.d.StreamID)
+				t.Errorf("identity = %s/%d/%s; want %s/%d/%s", o.DeliveryID, o.Attempt, o.StreamID, tt.d.ID, tt.d.Attempts, tt.d.StreamID)
 			}
 			if got := eventTypes(o); !sameTypes(got, tt.events) {
 				t.Errorf("events = %v; want %v", got, tt.events)

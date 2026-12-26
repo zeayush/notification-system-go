@@ -28,7 +28,7 @@ const unlockTimeout = 5 * time.Second
 // TryAdvisoryLock takes the session-level advisory lock key without waiting.
 // If another session holds it, ok is false and nothing is held.
 //
-// A9: session locks belong to a connection, so the lock is taken on a
+// Session locks belong to a connection, so the lock is taken on a
 // connection acquired for the purpose and held until unlock, which unlocks on
 // that same connection and releases it. Taking it through the pool would let
 // the unlock run on a different connection, fail silently, and leave the lock

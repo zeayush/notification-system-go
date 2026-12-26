@@ -1,5 +1,5 @@
-// Package dispatch is the transactional send path (PLAN §8, sequence diagram A
-// in §24.8, amendment A8): validate, check idempotency, decide each channel,
+// Package dispatch is the transactional send path:
+// validate, check idempotency, decide each channel,
 // commit the notification and its deliveries in one transaction, then enqueue.
 //
 // Postgres is the truth. The commit happens before the 202 and before anything

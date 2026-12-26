@@ -61,7 +61,7 @@ type Broadcaster interface {
 }
 
 // NotificationStore reads notifications and delivery history. A nil clientID
-// means an admin caller; otherwise another client's rows are not found (A13).
+// means an admin caller; otherwise another client's rows are not found.
 type NotificationStore interface {
 	GetNotification(ctx context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.Notification, error)
 	NotificationTimeline(ctx context.Context, notificationID uuid.UUID) ([]domain.DeliveryView, error)

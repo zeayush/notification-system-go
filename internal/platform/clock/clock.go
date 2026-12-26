@@ -2,8 +2,7 @@
 // retry policy, expiry checks, caches).
 //
 // Loops use a real time.Ticker and are tested inside testing/synctest bubbles,
-// where time is virtual, so the interface has no NewTicker (a deliberate
-// deviation from PLAN §24.12).
+// where time is virtual, so the interface has no NewTicker.
 package clock
 
 import "time"

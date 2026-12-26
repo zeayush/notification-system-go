@@ -1,13 +1,13 @@
 package worker
 
-// Time rules end to end (Day 8), against real Postgres and Redis with the
+// Time rules end to end, against real Postgres and Redis with the
 // mover and sweeper running on short intervals:
 //
 //	expired before the claim → EXPIRED, never sent      TestExpiredAtClaimIsNotSent
 //	a retry never outlives expires_at                   TestRetryNeverOutlivesExpiry
 //	send_at within the horizon: delayed set, on time    TestSendAtIsNotSentEarly
 //	send_at beyond it: SCHEDULED, promoted, on time     TestScheduledIsPromotedAndSentOnTime
-//	a stray stream entry for a future row (A2)          TestScheduledNotSentEarly (integration_test.go)
+//	a stray stream entry for a future row          TestScheduledNotSentEarly (integration_test.go)
 //
 // The horizon is the knob that makes "send_at in 2 hours" testable in
 // seconds: with SCHEDULE_HORIZON = 2s, a row 3s out takes the same path as

@@ -17,7 +17,7 @@ import (
 // before it anyway.
 const maxChaosLatency = 60 * time.Second
 
-// chaosAdmin serves the chaos switch (PLAN §11.3): failures injected into a
+// chaosAdmin serves the chaos switch: failures injected into a
 // provider's sends across every worker, for the failover and breaker demos.
 type chaosAdmin struct {
 	chaos     ChaosAdmin
@@ -78,8 +78,8 @@ func (c *chaosAdmin) set(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toChaosBody(s))
 }
 
-// deadLetterAdmin serves the dead-letter list and redrive (PLAN §10
-// "Redrive"). Postgres is the dead-letter store: a FAILED row is the letter.
+// deadLetterAdmin serves the dead-letter list and redrive.
+// Postgres is the dead-letter store: a FAILED row is the letter.
 type deadLetterAdmin struct {
 	list    DeadLetters
 	redrive Redriver

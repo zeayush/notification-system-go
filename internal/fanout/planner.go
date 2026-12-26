@@ -26,7 +26,7 @@ type Enqueuer interface {
 	EnqueueFanout(ctx context.Context, items []queue.FanoutItem) error
 }
 
-// Planner splits due broadcasts into chunks (A19).
+// Planner splits due broadcasts into chunks.
 type Planner struct {
 	runPlan PlanRunner
 	store   PlannerStore
@@ -70,8 +70,8 @@ func (p *Planner) Pass(ctx context.Context) error {
 }
 
 // planOne plans the oldest due broadcast in one transaction: its chunk
-// boundaries, the chunk rows and FANNING_OUT commit together or not at all
-// (A19), so a crash leaves it ACCEPTED with no chunks and the next pass starts
+// boundaries, the chunk rows and FANNING_OUT commit together or not at all,
+// so a crash leaves it ACCEPTED with no chunks and the next pass starts
 // over. The q:fanout entries are written after the commit, never inside it (a
 // chunk worker could read one before its row is visible); if that write is
 // lost, the sweeper's R6 writes them.

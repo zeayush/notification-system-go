@@ -27,7 +27,7 @@ func TestTryAdvisoryLock(t *testing.T) {
 	}
 	other()
 
-	// A9: the unlock ran on the holding connection, so the lock is really free,
+	// The unlock ran on the holding connection, so the lock is really free,
 	// and no pooled connection is left holding it.
 	unlock()
 	var held int

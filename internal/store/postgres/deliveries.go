@@ -115,7 +115,7 @@ func (s *Store) MarkEnqueued(ctx context.Context, ids []uuid.UUID) error {
 const MaxUserDeliveriesPage = 200
 
 // Keyset pagination, newest first: (created_at, id) < cursor is stable while
-// new rows arrive, unlike OFFSET. A13: $2 limits the history to the calling
+// new rows arrive, unlike OFFSET. $2 limits the history to the calling
 // client's notifications; NULL (admin) sees all.
 // Index: deliveries_user (user_id, created_at DESC); the join is by
 // notifications_pkey.
@@ -133,7 +133,7 @@ LIMIT $5`
 // UserDeliveries returns up to limit of the user's deliveries, newest first,
 // strictly before the cursor (nil: from the newest). clientID nil means an
 // admin caller. A user with no deliveries, or no such user, gives an empty
-// page: history outlives the user (A12). limit is clamped to
+// page: history outlives the user. limit is clamped to
 // [1, MaxUserDeliveriesPage].
 func (s *Store) UserDeliveries(ctx context.Context, userID string, clientID *uuid.UUID,
 	before *domain.DeliveryCursor, limit int,

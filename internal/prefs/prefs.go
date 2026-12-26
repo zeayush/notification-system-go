@@ -1,5 +1,5 @@
 // Package prefs decides, per channel, whether a recipient gets a delivery or a
-// SKIPPED row and why (PLAN §13).
+// SKIPPED row and why.
 //
 // It is one pure function, used by the send path and by fan-out. Its inputs are
 // loaded in one query (domain.RecipientState), so fan-out can run it a million

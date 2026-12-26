@@ -124,7 +124,7 @@ func (s *Service) advance(ctx context.Context, id uuid.UUID, to domain.Status, e
 		s.m.observe(ev.Type, "not_found")
 		s.log.DebugContext(ctx, "receipt for an unknown delivery", "delivery_id", id, "event", ev.Type)
 	case domain.NotYetSent:
-		// A22: the worker still owns the row; its outcome would overwrite
+		// The worker still owns the row; its outcome would overwrite
 		// ours. The reconciler applies this once the row is SENT. The event
 		// itself is already recorded.
 		provider := ev.Provider

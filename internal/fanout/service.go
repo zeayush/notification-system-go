@@ -24,7 +24,7 @@ type Accepted struct {
 type Config struct {
 	MaxSendAt time.Duration
 	// Encode renders the 202 body; the HTTP layer owns the JSON shape, and the
-	// bytes are stored and replayed unchanged (A8).
+	// bytes are stored and replayed unchanged.
 	Encode func(Accepted) ([]byte, error)
 }
 
@@ -134,7 +134,7 @@ func (s *Service) replay(rec domain.IdempotencyRecord, hash [32]byte) (dispatch.
 }
 
 // Progress returns the broadcast's status and counts. clientID nil is an
-// admin. Errors: domain.ErrNotFound (also another client's broadcast, A13).
+// admin. Errors: domain.ErrNotFound (also another client's broadcast).
 func (s *Service) Progress(ctx context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.BroadcastProgress, error) {
 	p, err := s.store.Progress(ctx, id, clientID)
 	if err != nil {

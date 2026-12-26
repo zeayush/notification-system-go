@@ -180,7 +180,7 @@ func (c *compiled) execute(v Vars) (Rendered, error) {
 
 // data builds the execution data. A required variable that is absent or null is
 // missing; an optional one becomes "" so it prints nothing instead of
-// "<no value>" and never trips missingkey=error (A20).
+// "<no value>" and never trips missingkey=error.
 func (c *compiled) data(v Vars) (map[string]any, error) {
 	var missing []string
 	for _, name := range c.src.RequiredVars {

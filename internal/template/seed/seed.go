@@ -1,6 +1,6 @@
 // Package seed holds the hotel's notification templates and installs them
 // through the template admin, so they pass exactly the validation an operator's
-// templates do (A21).
+// templates do.
 //
 // Each template is hotel/<key>.json, plus hotel/<key>.email.html for the email
 // HTML. The JSON's "example" is a payload in the shape the hotel sends: it

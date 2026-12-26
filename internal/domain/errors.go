@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Sentinel errors that cross the service → HTTP boundary (PLAN §24.2). Check them
+// Sentinel errors that cross the service → HTTP boundary. Check them
 // with errors.Is; the store wraps them around the driver error it translated.
 var (
 	ErrNotFound             = errors.New("not found")

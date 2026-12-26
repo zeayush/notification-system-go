@@ -4,7 +4,7 @@
 FROM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
-# The nested SDK module (A15): go.mod's replace points at it.
+# The nested SDK module: go.mod's replace points at it.
 COPY pkg/client/go.mod pkg/client/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .

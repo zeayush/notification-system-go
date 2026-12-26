@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// openLoop schedules requests at fixed intended times (PLAN §19).
+// openLoop schedules requests at fixed intended times.
 type openLoop struct {
 	rate        float64       // requests per second
 	duration    time.Duration // 0: until ctx is cancelled

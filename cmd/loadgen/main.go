@@ -1,5 +1,5 @@
 // Command loadgen drives the API with transactional load and measures OTP
-// latency (PLAN §19).
+// latency.
 //
 //	loadgen rps       [-rate 200] [-duration 60s] [-max-inflight 2000] [-users 1000000] ...
 //	loadgen otp-probe [-every 200ms] [-duration 0] [-sink http://localhost:8090] ...
@@ -12,8 +12,8 @@
 // flight the next one is dropped and counted, never queued.
 //
 // Each run writes <out>/<label>.csv (one row per request) and
-// <out>/<label>.json (the percentiles), for the blog's charts and for the
-// demo scripts' pass conditions.
+// <out>/<label>.json (the percentiles), for charts and for the demo
+// scripts' pass conditions.
 package main
 
 import (

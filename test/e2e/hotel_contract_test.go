@@ -14,7 +14,7 @@ import (
 	"github.com/zeayush/notification-system-go/pkg/client"
 )
 
-// hotelPayload is what the hotel sends for one of its ten kinds (PLAN §16).
+// hotelPayload is what the hotel sends for one of its ten kinds.
 // The files in testdata/hotel are the hotel's payloads; keep them in step
 // with the hotel repo, so a change on either side shows up as a diff here.
 type hotelPayload struct {
@@ -23,8 +23,7 @@ type hotelPayload struct {
 	Data     map[string]any `json:"data"`
 }
 
-// TestHotelContract is the guard for PLAN §16's "maps onto this field for
-// field": every kind the hotel sends renders on every channel with the
+// TestHotelContract guards the contract with the hotel service: every kind the hotel sends renders on every channel with the
 // hotel's data, is accepted with the hotel's channels, and reaches the
 // providers. whatsapp is recorded SKIPPED unsupported_channel.
 func TestHotelContract(t *testing.T) {

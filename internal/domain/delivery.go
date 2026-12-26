@@ -16,11 +16,11 @@ type Delivery struct {
 	Status         Status
 	SkipReason     SkipReason
 	// Address is the email or E.164 snapshot taken at plan time; empty for push,
-	// which resolves devices at send time. Scrubbed when the user is deleted (A12).
+	// which resolves devices at send time. Scrubbed when the user is deleted.
 	Address     string
 	Attempts    int
 	MaxAttempts int
-	// NextAttemptAt is the not-before time for SCHEDULED, PENDING and RETRY (A2).
+	// NextAttemptAt is the not-before time for SCHEDULED, PENDING and RETRY.
 	NextAttemptAt time.Time
 	LockedUntil   *time.Time
 	EnqueuedAt    *time.Time
@@ -34,9 +34,9 @@ type QueuedRef struct {
 	Channel  Channel
 	Priority Priority
 	Status   Status
-	// NotBefore is next_attempt_at (A2).
+	// NotBefore is next_attempt_at.
 	NotBefore time.Time
-	// Due is NotBefore <= the database's now(), computed in SQL (A11), so a
+	// Due is NotBefore <= the database's now(), computed in SQL, so a
 	// due row goes straight to its stream and a future one to the delayed set.
 	Due bool
 }
@@ -45,7 +45,7 @@ type QueuedRef struct {
 // single claim query (internal/store/postgres/claim.go).
 type ClaimedDelivery struct {
 	// Delivery.Attempts is the value after the claim's increment: the fencing
-	// token the outcome must carry (A1).
+	// token the outcome must carry.
 	Delivery
 	TemplateKey     string
 	TemplateVersion int
@@ -69,7 +69,7 @@ type ClaimedDelivery struct {
 type Outcome struct {
 	DeliveryID uuid.UUID
 	// Attempt is the fencing token: the outcome applies only if it still equals
-	// deliveries.attempts (A1). Otherwise it is recorded as EventStaleOutcome.
+	// deliveries.attempts. Otherwise it is recorded as EventStaleOutcome.
 	Attempt       int
 	StreamID      string
 	Next          Status // SENT | RETRY | FAILED | SKIPPED | EXPIRED

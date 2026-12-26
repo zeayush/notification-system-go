@@ -13,12 +13,12 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// advanceSQL moves a delivery to $1 if the receipt is ahead of it (PLAN §14,
-// A22). %s selects the row: by ID, or by (provider, provider_msg_id).
+// advanceSQL moves a delivery to $1 if the receipt is ahead of it.
+// %s selects the row: by ID, or by (provider, provider_msg_id).
 //
 //   - Only rows a worker no longer owns move: SENT and the receipt states.
 //     A receipt that beats the worker's outcome would otherwise be
-//     overwritten by it; the caller parks it instead (A22).
+//     overwritten by it; the caller parks it instead.
 //   - FAILED (an SMS delivery report) moves only SENT.
 //   - Everything else moves only forward by rank, so receipts may arrive in
 //     any order and any number of times. Timestamps of skipped ranks are
@@ -130,7 +130,7 @@ const parkSQL = `
 INSERT INTO pending_receipts (provider, delivery_id, provider_msg_id, event, payload, received_at)
 VALUES ($1, $2, $3, $4, $5, $6)`
 
-// parkedPayload is what the reconciler (Day 7) needs to replay a receipt.
+// parkedPayload is what the reconciler needs to replay a receipt.
 type parkedPayload struct {
 	To       domain.Status   `json:"to"`
 	Meta     map[string]any  `json:"meta,omitempty"`
@@ -139,7 +139,7 @@ type parkedPayload struct {
 	Recorded bool            `json:"recorded,omitempty"` // the event is already in the timeline
 }
 
-// Park stores a receipt that arrived before the worker's outcome (A22), for
+// Park stores a receipt that arrived before the worker's outcome, for
 // the reconciler to apply later.
 func (s *Store) Park(ctx context.Context, r domain.PendingReceipt) error {
 	var deliveryID *uuid.UUID

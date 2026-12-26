@@ -1,5 +1,5 @@
 // Package push sends push notifications through Firebase Cloud Messaging's
-// HTTP v1 API (PLAN §11.1), and builds tracked push messages: a signed
+// HTTP v1 API, and builds tracked push messages: a signed
 // receipt token and a click-tracked link.
 package push
 

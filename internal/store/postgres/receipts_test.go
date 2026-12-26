@@ -86,7 +86,7 @@ func TestAdvance_OutOfOrderBackfills(t *testing.T) {
 	}
 }
 
-// A22: a receipt for a row a worker still owns must not move it, or the
+// A receipt for a row a worker still owns must not move it, or the
 // worker's outcome would overwrite the receipt's state.
 func TestAdvance_RowsAWorkerOwnsAreNotYetSent(t *testing.T) {
 	t.Parallel()

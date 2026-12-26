@@ -1,5 +1,5 @@
-// Package provider is the contract between the worker and the outside world
-// (PLAN §11, §24.5): a Message in, a Result or a classified Error out.
+// Package provider is the contract between the worker and the outside world:
+// a Message in, a Result or a classified Error out.
 //
 // Every channel client (sink, SMTP, FCM, MSG91, Twilio) implements Sender, and
 // every cross-cutting concern (breaker, rate limit, chaos, failover) is a
@@ -31,7 +31,7 @@ type Message struct {
 // EmailContent is a rendered email.
 type EmailContent struct {
 	To, Subject, Text, HTML string
-	Headers                 map[string]string // List-Unsubscribe and friends (Day 5)
+	Headers                 map[string]string // List-Unsubscribe and friends
 }
 
 // PushContent is a rendered push notification and the devices to send it to.
@@ -64,7 +64,7 @@ type Result struct {
 	ProviderMsgID string // for matching delivery receipts
 	Devices       []DeviceResult
 	// FailoverFrom names the provider that failed before this one succeeded
-	// (internal/channel/sms/failover.go, Day 7).
+	// (internal/channel/sms/failover.go).
 	FailoverFrom string
 }
 

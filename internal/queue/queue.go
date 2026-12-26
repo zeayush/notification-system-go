@@ -1,4 +1,4 @@
-// Package queue owns every Redis key the system uses (PLAN §24.9).
+// Package queue owns every Redis key the system uses.
 //
 // Only delivery IDs live in Redis; Postgres is the source of truth. Anything in
 // here can be lost (a wipe, a failover to an empty replica) and the sweeper
@@ -29,7 +29,7 @@ const (
 	StreamFanout = "q:fanout"  // broadcast chunks to expand
 	KeyDelayed   = "q:delayed" // sorted set: retries and near-future sends, score = due (Unix ms)
 	// KeyEpoch marks a Redis that has been rebuilt from Postgres. Missing means
-	// Redis is new or was wiped, and the sweeper must rebuild (A3).
+	// Redis is new or was wiped, and the sweeper must rebuild.
 	KeyEpoch = "q:epoch"
 
 	fieldDelivery     = "d" // the one field of a delivery stream entry

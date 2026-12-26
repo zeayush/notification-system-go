@@ -127,7 +127,7 @@ func (p *Pool) Send(ctx context.Context, m provider.Message) (provider.Result, e
 	}
 	to, err := mail.ParseAddress(m.Email.To)
 	if err != nil {
-		// The address isn't echoed: it would land in last_error (A12).
+		// The address isn't echoed: it would land in last_error.
 		return provider.Result{}, provider.InvalidAddress("email_unparsable_address", errUnparsable)
 	}
 	msgID := "<" + m.DeliveryID + "@" + p.cfg.MsgIDDomain + ">"

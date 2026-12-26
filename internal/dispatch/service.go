@@ -33,8 +33,8 @@ type Config struct {
 	// PhoneRegion is the region of numbers without a country code ("IN").
 	PhoneRegion string
 	// Encode renders the accepted response body. It is supplied by the HTTP
-	// layer, which owns the JSON shape (PLAN §24.1 rule 6); the bytes are
-	// stored and replayed unchanged (A8).
+	// layer, which owns the JSON shape; the bytes are
+	// stored and replayed unchanged.
 	Encode func(Accepted) ([]byte, error)
 }
 
@@ -54,7 +54,7 @@ type AcceptedDelivery struct {
 }
 
 // Result is the answer to a send. Body is the same bytes for the original and
-// for every replay (A8).
+// for every replay.
 type Result struct {
 	Body []byte
 	// Replayed: the body is the stored response of an earlier request with the
@@ -101,7 +101,7 @@ func New(runTx TxRunner, st Store, q Enqueuer, cat Catalog, c clock.Clock, gen i
 //     still gets its original 202 rather than a 400.
 //  3. Time rules, template, required variables (across the requested
 //     channels, independent of preferences, so the same request is valid or
-//     invalid whatever the user's settings: A8), phone normalisation.
+//     invalid whatever the user's settings), phone normalisation.
 //  4. One transaction: notification (the authoritative idempotency check),
 //     recipient, decisions, deliveries, stored response.
 //  5. After commit, enqueue. Never inside the transaction: a worker could read

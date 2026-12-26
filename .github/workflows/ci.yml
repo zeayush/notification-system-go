@@ -102,7 +102,7 @@ jobs:
           version: latest # pin a v2.x release once the build is green
 
   # The SDK on its own: no replace directive, standard library only, so this
-  # proves the module builds for an importer (A15).
+  # proves the module builds for an importer.
   client:
     runs-on: ubuntu-latest
     defaults:
@@ -129,7 +129,7 @@ jobs:
       - run: go mod tidy
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-  # The done-when checks, end to end: compose, migrate, API, sink, worker.
+  # The smoke checks, end to end: compose, migrate, API, sink, worker.
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20

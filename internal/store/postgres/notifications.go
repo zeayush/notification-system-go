@@ -127,7 +127,7 @@ func (t *Tx) SaveResponse(ctx context.Context, id uuid.UUID, body []byte) error 
 
 // Data, the hash and the stored response are left out: the timeline doesn't
 // show them, and data can be 32 KB.
-// A13: $2 is the caller's client ID, or NULL for an admin, who sees every
+// $2 is the caller's client ID, or NULL for an admin, who sees every
 // client's notifications. Another client's notification is a miss (404), not
 // a 403, so IDs can't be probed.
 // Index: notifications_pkey.
@@ -139,7 +139,7 @@ WHERE id = $1 AND ($2::uuid IS NULL OR client_id = $2)`
 
 // GetNotification returns the notification. clientID nil means an admin caller
 // (no tenancy filter). Errors: domain.ErrNotFound, also for another client's
-// notification (A13).
+// notification.
 func (s *Store) GetNotification(ctx context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.Notification, error) {
 	var (
 		n                     domain.Notification

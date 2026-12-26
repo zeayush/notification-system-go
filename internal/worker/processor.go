@@ -30,7 +30,7 @@ type ProcessorDeps struct {
 }
 
 // Processor turns one claimed delivery into an Outcome. It is the only place
-// with per-delivery decisions (PLAN §24.6).
+// with per-delivery decisions.
 type Processor struct{ ProcessorDeps }
 
 // NewProcessor returns a Processor. It panics on missing dependencies: that
@@ -70,7 +70,7 @@ func (p *Processor) Process(ctx context.Context, d domain.ClaimedDelivery) domai
 		return settle(d, domain.StatusSkipped, domain.SkipSuppressed, "", now)
 	case d.Channel == domain.ChannelPush && len(d.Devices) == 0:
 		return settle(d, domain.StatusSkipped, domain.SkipNoDevice, "", now)
-	case d.Channel != domain.ChannelPush && d.Address == "": // scrubbed when the user was deleted (A12)
+	case d.Channel != domain.ChannelPush && d.Address == "": // scrubbed when the user was deleted
 		return settle(d, domain.StatusSkipped, domain.SkipNoAddress, "", now)
 	}
 

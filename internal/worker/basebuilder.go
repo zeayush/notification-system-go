@@ -15,8 +15,8 @@ import (
 const minPushTTL = time.Second
 
 // BaseBuilder is the channel-agnostic mapping from a claimed delivery and its
-// rendered content to a provider message. Days 5–7's builders call it first
-// and then add tracking (pixel, links, List-Unsubscribe).
+// rendered content to a provider message. The channels' own builders call it
+// first and then add tracking (pixel, links, List-Unsubscribe).
 type BaseBuilder struct {
 	Clock clock.Clock // for the push TTL
 }

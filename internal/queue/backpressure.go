@@ -35,7 +35,7 @@ func (c WatermarkConfig) withDefaults() WatermarkConfig {
 	return c
 }
 
-// Watermark stops a broadcast from burying the bulk streams (PLAN §9). Chunk
+// Watermark stops a broadcast from burying the bulk streams. Chunk
 // workers call Wait before expanding a chunk; it holds them while the backlog
 // is above the high watermark.
 //

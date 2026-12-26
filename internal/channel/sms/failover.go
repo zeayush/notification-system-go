@@ -9,7 +9,7 @@ import (
 
 // Failover sends through primary and, if it fails retryably (including an
 // open breaker) or can't send this message at all, through secondary within
-// the same attempt (PLAN §11.3, §24.5).
+// the same attempt.
 //
 // A timeout on the primary fails over too, though the primary may have
 // accepted the message before the connection died: the user can get the SMS

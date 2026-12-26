@@ -56,9 +56,9 @@ type Config struct {
 	LogLevel    slog.Level
 
 	// ShutdownDrain is how long /readyz reports 503 before the listener closes,
-	// so the load balancer stops routing to this replica first (A17).
+	// so the load balancer stops routing to this replica first.
 	ShutdownDrain time.Duration
-	// RequestTimeout is the per-request context deadline (A17).
+	// RequestTimeout is the per-request context deadline.
 	RequestTimeout time.Duration
 	// PhoneDefaultRegion parses numbers given without a country code ("IN").
 	PhoneDefaultRegion string
@@ -126,7 +126,7 @@ type RetryConfig struct {
 	Cap         time.Duration
 }
 
-// SweepConfig configures the repair sweeper (A3). The send path uses Horizon
+// SweepConfig configures the repair sweeper. The send path uses Horizon
 // too: a send_at beyond it is stored SCHEDULED, with nothing in Redis, and the
 // sweeper promotes it when it comes within the horizon.
 type SweepConfig struct {
@@ -151,8 +151,7 @@ type SweepConfig struct {
 const (
 	RoleMover   = "mover"
 	RoleSweeper = "sweeper"
-	// RoleReconciler applies receipts parked before their delivery caught up
-	// (A22).
+	// RoleReconciler applies receipts parked before their delivery caught up.
 	RoleReconciler = "reconciler"
 	// RoleFanout runs the broadcast planner, chunk workers and finaliser.
 	RoleFanout = "fanout"
@@ -167,7 +166,7 @@ func Roles() []string {
 	return append(out, RoleMover, RoleSweeper, RoleReconciler, RoleFanout)
 }
 
-// FanoutConfig configures broadcasts (PLAN §9).
+// FanoutConfig configures broadcasts.
 type FanoutConfig struct {
 	// Chunk is the most users in one chunk.
 	Chunk int
@@ -213,11 +212,11 @@ type WorkerConfig struct {
 	// ClaimBatch is the most stream entries read, and rows claimed, at once.
 	ClaimBatch int
 	// Lease is how long a claim holds a row. It must outlast SendTimeout with
-	// room for the outcome write, or a slow send is sent twice (A1 fences the
+	// room for the outcome write, or a slow send is sent twice (fencing drops the
 	// second outcome, but the duplicate has already gone out).
 	Lease time.Duration
 	// ClaimSkew lets a claim take a row due this much in the future, so an
-	// entry the mover released on a slightly fast clock isn't bounced (A11).
+	// entry the mover released on a slightly fast clock isn't bounced.
 	ClaimSkew time.Duration
 	// SendTimeout bounds one provider call.
 	SendTimeout time.Duration
@@ -241,7 +240,7 @@ type WorkerConfig struct {
 func (w WorkerConfig) Has(role string) bool { return w.Roles[role] }
 
 // TrackingConfig holds the keys that sign tracking, click and unsubscribe
-// tokens (A16). The API and the worker must share them. It is parsed when set
+// tokens. The API and the worker must share them. It is parsed when set
 // and validated by Require, which only the processes that sign or verify call,
 // so cmd/migrate runs without it.
 type TrackingConfig struct {
@@ -275,7 +274,7 @@ const (
 	SMTPTLSMandatory     = "mandatory"
 )
 
-// SMTPConfig configures the email channel's connection pool (PLAN §11.2).
+// SMTPConfig configures the email channel's connection pool.
 type SMTPConfig struct {
 	Host string
 	Port int
@@ -300,7 +299,7 @@ type SMTPConfig struct {
 // FCMGoogleEndpoint is Firebase Cloud Messaging's real endpoint.
 const FCMGoogleEndpoint = "https://fcm.googleapis.com"
 
-// FCMConfig configures the push channel (PLAN §11.1).
+// FCMConfig configures the push channel.
 type FCMConfig struct {
 	// Endpoint is FCMGoogleEndpoint, or the sink's FCM fake (the default, so
 	// local runs need no Firebase project).
@@ -347,7 +346,7 @@ func ProviderNames() []string {
 	return []string{"fcm", "smtp", SMSMSG91, SMSTwilio, SMSSink}
 }
 
-// SMSConfig configures the SMS channel (PLAN §11.3): a primary provider and an
+// SMSConfig configures the SMS channel: a primary provider and an
 // optional secondary it fails over to within one attempt. MSG91 and Twilio
 // point at the sink by default; nothing here sends a real SMS unless a base
 // URL is changed.
@@ -382,7 +381,7 @@ type TwilioConfig struct {
 	RPS       float64
 }
 
-// BreakerConfig configures every provider's circuit breaker (PLAN §24.5). A
+// BreakerConfig configures every provider's circuit breaker. A
 // breaker opens after Consecutive retryable failures in a row, or when at
 // least MinRequests calls in the last Window failed at FailRatio or more; it
 // lets one probe through after OpenFor.
@@ -395,7 +394,7 @@ type BreakerConfig struct {
 }
 
 // ReceiptsConfig configures the reconciler, which applies receipts parked
-// before their delivery caught up (A22).
+// before their delivery caught up.
 type ReceiptsConfig struct {
 	ReconcileEvery time.Duration
 	ReconcileBatch int
@@ -404,7 +403,7 @@ type ReceiptsConfig struct {
 	MaxAge time.Duration
 }
 
-// RetentionConfig bounds the event log and the idempotency data (PLAN §6).
+// RetentionConfig bounds the event log and the idempotency data.
 // The job runs once a day, in the process with the sweeper role.
 type RetentionConfig struct {
 	Events   time.Duration // delivery_events
@@ -705,7 +704,7 @@ func (w WorkerConfig) validate() []error {
 	return errs
 }
 
-// defaultPools are the sender concurrencies per pool (PLAN §17). Bulk pools are
+// defaultPools are the sender concurrencies per pool. Bulk pools are
 // larger: their backlog is deeper, and their latency matters less.
 var defaultPools = map[PoolKey]int{
 	{domain.ChannelPush, domain.PriorityHigh}:  16,

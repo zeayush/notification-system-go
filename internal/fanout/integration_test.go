@@ -1,12 +1,12 @@
 package fanout
 
 // Broadcasts against real Postgres and Redis: the planner, chunk workers,
-// finaliser and the sweeper's chunk rules (A4, A7, A19).
+// finaliser and the sweeper's chunk rules.
 //
 //	exact counts at scale                 TestBroadcast10k
 //	a crash between commit and enqueue    TestChunkCrashAfterCommit (R7)
-//	cancel mid-broadcast (A7)             TestCancelMidBroadcast
-//	Redis wiped mid-broadcast (A4)        TestRedisWipeDuringFanout (R4 + chunks)
+//	cancel mid-broadcast             TestCancelMidBroadcast
+//	Redis wiped mid-broadcast        TestRedisWipeDuringFanout (R4 + chunks)
 //	the pinned template version           TestTemplatePublishedMidBroadcast
 //	back-pressure                         TestBackpressure
 //
@@ -360,7 +360,7 @@ func TestCancelMidBroadcast(t *testing.T) {
 		t.Fatalf("Cancel = %s, %v", st, err)
 	}
 	for _, m := range msgs[1:] {
-		e.chunker.handle(t.Context(), m) // the cache still says FANNING_OUT; CommitChunk knows better (A7)
+		e.chunker.handle(t.Context(), m) // the cache still says FANNING_OUT; CommitChunk knows better
 	}
 	if err := e.finaliser.Pass(t.Context()); err != nil {
 		t.Fatal(err)
@@ -380,7 +380,7 @@ func TestCancelMidBroadcast(t *testing.T) {
 	}
 }
 
-// A4 regression: Redis loses everything after one chunk. The rebuild puts
+// Redis loses everything after one chunk. The rebuild puts
 // back that chunk's deliveries and the other chunks' entries; the counts come
 // out exact.
 func TestRedisWipeDuringFanout(t *testing.T) {
@@ -410,7 +410,7 @@ func TestRedisWipeDuringFanout(t *testing.T) {
 	}
 }
 
-// PLAN §22: a version published mid-broadcast doesn't change later chunks.
+// A version published mid-broadcast doesn't change later chunks.
 func TestTemplatePublishedMidBroadcast(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, envConfig{chunk: 10})

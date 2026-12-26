@@ -44,7 +44,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		}, []string{"channel", "provider", "kind"}),
 		stale: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "notif_stale_outcomes_total",
-			Help: "Outcomes rejected by the attempt fence (A1): another attempt owned the row. Each is a possible duplicate send.",
+			Help: "Outcomes rejected by the attempt fence: another attempt owned the row. Each is a possible duplicate send.",
 		}, []string{"channel"}),
 		unclaimed: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "notif_unclaimed_entries_total",
@@ -56,7 +56,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 		}, []string{"channel", "priority"}),
 		sweepRepairs: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "notif_sweeper_repairs_total",
-			Help: "Deliveries the sweeper (re)queued, by rule (A3).",
+			Help: "Deliveries the sweeper (re)queued, by rule.",
 		}, []string{"rule"}),
 		rebuilds: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "notif_sweeper_rebuilds_total",

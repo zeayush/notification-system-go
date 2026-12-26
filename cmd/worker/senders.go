@@ -62,7 +62,7 @@ const rateBurst = 10
 const sinkProvider = config.SMSSink
 
 // buildChannels returns the sender, builder and template metadata per
-// channel (PLAN §24.5), and a func that closes the senders that hold
+// channel, and a func that closes the senders that hold
 // connections; call it after the pools have stopped.
 //
 // Every provider is wrapped, innermost first, in a rate limit (SMS

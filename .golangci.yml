@@ -33,9 +33,9 @@ linters:
     forbidigo:
       forbid:
         - pattern: ^os\.Getenv$
-          msg: read configuration through internal/config (Conventions §9)
+          msg: read configuration through internal/config
         - pattern: ^http\.TimeoutHandler$
-          msg: use a context deadline instead (A17)
+          msg: use a context deadline instead
 
     wrapcheck:
       # Row scanners return the driver error as is: the exported store method
@@ -85,7 +85,7 @@ linters:
             - "!**/internal/channel/**"
           deny:
             - pkg: github.com/zeayush/notification-system-go/internal/channel
-              desc: only cmd/* knows concrete senders (PLAN §24.1)
+              desc: only cmd/* knows concrete senders
 
   exclusions:
     # Unchecked Close, Flush and Fprintf errors.

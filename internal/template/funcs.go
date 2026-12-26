@@ -147,7 +147,7 @@ func date(layout string, v any, tz ...string) (string, error) {
 }
 
 // dflt returns v unless it is nil or a zero value, in which case it returns def.
-// Missing optional variables are "" at render time (A20), so this works for them.
+// Missing optional variables are "" at render time, so this works for them.
 func dflt(def, v any) any {
 	if v == nil || reflect.ValueOf(v).IsZero() {
 		return def

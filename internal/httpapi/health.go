@@ -80,8 +80,7 @@ func (h *handlers) healthz(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// readyz reports whether this replica should receive traffic (PLAN §8 step
-// 7, §15):
+// readyz reports whether this replica should receive traffic:
 //
 //	draining (shutdown)    503 {"status":"draining"}
 //	Postgres unreachable   503 {"status":"unavailable","postgres":"down",…}

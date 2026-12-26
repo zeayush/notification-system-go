@@ -1,4 +1,4 @@
-// Package run holds the helper every background loop uses (PLAN §24.7).
+// Package run holds the helper every background loop uses.
 package run
 
 import (

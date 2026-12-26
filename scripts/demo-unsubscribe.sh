@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A user unsubscribes while a broadcast is going out, and gets nothing more
-# (PLAN §19): the worker re-reads preferences when it claims a delivery, so
+# A user unsubscribes while a broadcast is going out, and gets nothing more:
+# the worker re-reads preferences when it claims a delivery, so
 # rows planned before the opt-out are skipped too.
 #
 #   make bench && make demo-unsubscribe

@@ -1,6 +1,6 @@
 package domain
 
-// Status is the state of one delivery (PLAN §4, amended by A2, A18, A22).
+// Status is the state of one delivery.
 type Status string
 
 // Delivery statuses.
@@ -59,7 +59,7 @@ func (s Status) Rank() int {
 	return rankFinal
 }
 
-// Active reports whether the system still owes work on the delivery (A18).
+// Active reports whether the system still owes work on the delivery.
 func (s Status) Active() bool {
 	switch s {
 	case StatusScheduled, StatusPending, StatusSending, StatusRetry:
@@ -87,8 +87,8 @@ func (s Status) Receipt() bool {
 	return false
 }
 
-// NotificationStatus is the state of a notification (PLAN §4, amended by A19:
-// there is no PLANNING state, because planning is one transaction).
+// NotificationStatus is the state of a notification. There is no
+// PLANNING state, because planning is one transaction.
 type NotificationStatus string
 
 // Notification statuses.

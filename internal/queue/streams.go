@@ -16,7 +16,7 @@ import (
 // EnsureGroups creates the consumer groups: GroupWorkers on every delivery
 // stream and GroupFanout on StreamFanout. A group that exists is left alone.
 //
-// Groups start at ID 0, not $ (A5). With $, a group created after a wipe would
+// Groups start at ID 0, not $. With $, a group created after a wipe would
 // skip every entry the API or the sweeper added in the meantime, and those
 // deliveries would sit unread until the sweeper re-added them.
 func (q *Queue) EnsureGroups(ctx context.Context) error {
@@ -62,7 +62,7 @@ func (q *Queue) Enqueue(ctx context.Context, items []Item) error {
 // and no error.
 //
 // If the group is missing (Redis was wiped or restarted empty) it is recreated
-// at 0 and the read retried once (A5). Entries whose delivery ID is missing or
+// at 0 and the read retried once. Entries whose delivery ID is missing or
 // malformed are poison: they are logged, acked and deleted, never returned.
 func (q *Queue) Read(ctx context.Context, stream, group, consumer string, n int, block time.Duration) ([]Msg, error) {
 	entries, err := q.read(ctx, stream, group, consumer, n, block)
@@ -99,7 +99,7 @@ func (q *Queue) read(ctx context.Context, stream, group, consumer string, n int,
 
 // AckDel acknowledges and deletes entries in one round trip. Deleting keeps
 // XLEN equal to the real backlog, which is what the depth metric and the
-// fan-out back-pressure (Day 9) read.
+// fan-out back-pressure read.
 func (q *Queue) AckDel(ctx context.Context, stream, group string, ids []string) error {
 	if len(ids) == 0 {
 		return nil

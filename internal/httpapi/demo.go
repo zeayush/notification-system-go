@@ -36,7 +36,7 @@ const demoCSP = "default-src 'self'; script-src 'self' https://www.gstatic.com; 
 	"connect-src 'self' https://*.googleapis.com; img-src 'self' data:; " +
 	"style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-// Demo serves the web push demo (PLAN §24.6): a page that asks for
+// Demo serves the web push demo: a page that asks for
 // notification permission, registers its FCM token for a demo_ user and
 // posts push receipts back. Everything lives under /demo/, so the service
 // worker's scope is /demo/ and nothing is registered at the site root.

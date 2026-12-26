@@ -1,5 +1,5 @@
 # The load balancer in front of api-1 and api-2 (deploy/docker-compose.yml).
-# /readyz is 503 while a replica drains (A17) or has no Postgres, so active
+# /readyz is 503 while a replica drains or has no Postgres, so active
 # health checks take it out of rotation before its listener closes.
 {
 	admin off

@@ -12,7 +12,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	m := &Metrics{
 		segments: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "notif_sms_segments_total",
-			Help: "SMS segments built, by encoding: the billing unit, so a cost estimate (PLAN §11.3). " +
+			Help: "SMS segments built, by encoding: the billing unit, so a cost estimate. " +
 				"Counted per attempt; a retried message is billed per attempt that reached a provider.",
 		}, []string{"encoding"}),
 	}

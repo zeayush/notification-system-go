@@ -26,7 +26,7 @@ const moverMaxBatches = 20
 // member updates its score, so a delivery has at most one delayed entry.
 //
 // The mover (MoveDue) moves due members onto their streams. Being early or
-// late here is harmless: the claim checks next_attempt_at in Postgres (A2).
+// late here is harmless: the claim checks next_attempt_at in Postgres.
 func (q *Queue) Delay(ctx context.Context, items []DelayedItem) error {
 	for start := 0; start < len(items); start += writeChunk {
 		chunk := items[start:min(start+writeChunk, len(items))]
@@ -47,7 +47,7 @@ func DelayedMember(it Item) string { return it.Stream + "|" + it.DeliveryID.Stri
 
 // MoveDue moves up to batch members due at now onto their streams and returns
 // how many it removed. It runs at app time while the claim checks database
-// time; CLAIM_SKEW absorbs the difference (A11).
+// time; CLAIM_SKEW absorbs the difference.
 func (q *Queue) MoveDue(ctx context.Context, now time.Time, batch int) (int, error) {
 	n, err := moverScript.Run(ctx, q.rdb, []string{KeyDelayed}, now.UnixMilli(), batch).Int()
 	if err != nil {

@@ -78,7 +78,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // writeRawJSON writes a body that is already JSON, byte for byte. Idempotent
-// replays use it to return the stored response unchanged (A8).
+// replays use it to return the stored response unchanged.
 func writeRawJSON(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

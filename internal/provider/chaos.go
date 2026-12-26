@@ -31,8 +31,7 @@ var errChaos = errors.New("injected by chaos")
 const chaosLogEvery = time.Minute
 
 // Chaos injects latency and retryable errors into a provider's sends, from
-// settings an admin changes at run time (POST /admin/chaos/{provider}, PLAN
-// §11.3). Settings are cached for ttl, so a send costs a Redis read at most
+// settings an admin changes at run time (POST /admin/chaos/{provider}). Settings are cached for ttl, so a send costs a Redis read at most
 // once per ttl.
 //
 // A source error disables chaos: chaos must never be the reason sends fail

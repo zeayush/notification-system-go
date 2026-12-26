@@ -27,7 +27,7 @@ func testPool(st deliveryStore, s streams) *Pool {
 	}, "host-1", st, s, nopProcessor{}, discard(), newMetrics())
 }
 
-// The sweeper may put a delivery on a stream twice (A3). The claim returns
+// The sweeper may put a delivery on a stream twice. The claim returns
 // one row; the first entry gets it and the second is acked.
 func TestDispatch_DuplicateEntriesForOneDelivery(t *testing.T) {
 	t.Parallel()

@@ -61,7 +61,7 @@ type Pool struct {
 }
 
 // NewPool returns a pool. consumerPrefix identifies the process
-// ("{hostname}-{pid}", PLAN §24.4); the pool appends its channel and priority,
+// ("{hostname}-{pid}"); the pool appends its channel and priority,
 // which keeps the consumer name stable for the process's life and unique
 // across restarts.
 func NewPool(cfg PoolConfig, consumerPrefix string, st deliveryStore, s streams, p processor,
@@ -86,7 +86,7 @@ func NewPool(cfg PoolConfig, consumerPrefix string, st deliveryStore, s streams,
 	}
 }
 
-// Run processes the stream until ctx is cancelled, then drains (PLAN §24.6):
+// Run processes the stream until ctx is cancelled, then drains:
 // intake stops; jobs is closed; senders finish what was claimed; outcomes is
 // closed; the writer flushes and acks. Every channel has exactly one closer,
 // and each is closed only after all its senders have returned.
@@ -232,7 +232,7 @@ func (p *Pool) dispatch(ctx context.Context, sem *semaphore.Weighted, msgs []que
 	for _, m := range msgs {
 		d, ok := byID[m.DeliveryID]
 		if !ok {
-			// Settled, cancelled, not due yet (A2: it is in the delayed set or
+			// Settled, cancelled, not due yet (it is in the delayed set or
 			// will be), leased by another worker, or a duplicate entry for a
 			// delivery already matched above (the sweeper may add duplicates).
 			acks = append(acks, m.StreamID)

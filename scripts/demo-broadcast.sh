@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# A broadcast to a million users, with the OTP probe running alongside
-# (PLAN §19).
+# A broadcast to a million users, with the OTP probe running alongside.
 #
 #   make bench && make demo-broadcast              # USERS=100000 for a quick run
 #

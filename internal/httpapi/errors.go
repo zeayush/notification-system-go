@@ -33,7 +33,7 @@ type apiError struct {
 	msg    string
 }
 
-// classify maps an error to its response (PLAN §15). Most specific first. The
+// classify maps an error to its response. Most specific first. The
 // message of an unknown error is never sent: internals don't leak to clients.
 func classify(err error) apiError {
 	var (

@@ -1,4 +1,4 @@
-// Package phone normalises phone numbers to E.164. It is a leaf package (A14) so
+// Package phone normalises phone numbers to E.164. It is a leaf package so
 // dispatch and the users API can use it without importing an SMS provider.
 package phone
 

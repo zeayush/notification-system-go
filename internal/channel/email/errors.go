@@ -24,7 +24,7 @@ const (
 var enhancedRe = regexp.MustCompile(`^([245])\.(\d{1,3})\.(\d{1,3})(?:\s|$)`)
 
 // classify reports whether the session survives a failure at stage s (after
-// an RSET), and maps the failure to a provider error (PLAN §11.2):
+// an RSET), and maps the failure to a provider error:
 //
 //	stage   reply                         kind             code           session
 //	conn    anything                      Retryable        smtp_conn      no

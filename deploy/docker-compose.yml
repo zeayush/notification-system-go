@@ -1,4 +1,4 @@
-# The whole system on one machine (PLAN §3, §18).
+# The whole system on one machine.
 #
 #   make up        dev slice only: postgres, redis, mailpit (apps run on the host)
 #   make up-all    everything below: 2 APIs behind lb, 2 workers, sink, prometheus
@@ -8,7 +8,7 @@
 # environment (the Makefile exports .env); the webhook secrets default to
 # values that only the local fakes use.
 #
-# Connection budget (PLAN §24.10): 2 APIs × 15 + 2 workers × 30 = 90 of
+# Connection budget: 2 APIs × 15 + 2 workers × 30 = 90 of
 # max_connections 200.
 name: notify
 
@@ -124,7 +124,7 @@ services:
       - "127.0.0.1:1025:1025" # SMTP
       - "127.0.0.1:8025:8025" # UI
 
-  # One-shot: migrations + admin bootstrap (A14). The apps start only after it
+  # One-shot: migrations + admin bootstrap. The apps start only after it
   # completed, so replicas never race migrations.
   migrate:
     build:
@@ -148,7 +148,7 @@ services:
     <<: *api
 
   # The only way in: round robin over both APIs, with active health checks
-  # on /readyz, so a draining replica (A17) stops getting traffic.
+  # on /readyz, so a draining replica stops getting traffic.
   lb:
     image: caddy:2.10
     volumes:
@@ -197,7 +197,7 @@ services:
     ports:
       - "127.0.0.1:9091:9090"
 
-  # Stretch (Day 12): `docker compose --profile grafana up -d grafana`, UI on :3000.
+  # Optional: `docker compose --profile grafana up -d grafana`, UI on :3000.
   grafana:
     image: grafana/grafana:12.1.0
     profiles: ["grafana"]

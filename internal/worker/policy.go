@@ -11,8 +11,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/provider"
 )
 
-// Policy maps a send result to the delivery's next state (PLAN §10 error
-// table). It is pure: the time comes in, and randomness through Rand.
+// Policy maps a send result to the delivery's next state. It is pure: the time comes in, and randomness through Rand.
 type Policy struct {
 	// Base and Cap bound the full-jitter backoff: attempt n waits a random
 	// delay in [0, min(Cap, Base·2^(n-1))).
@@ -123,7 +122,7 @@ func (p Policy) backoff(attempt int) time.Duration {
 	return time.Duration(r() * float64(ceiling))
 }
 
-// outcomeFor starts an outcome for d: the fencing token (A1), the stream
+// outcomeFor starts an outcome for d: the fencing token, the stream
 // entry to ack, and the creation time for the latency metric.
 func outcomeFor(d domain.ClaimedDelivery) domain.Outcome {
 	return domain.Outcome{DeliveryID: d.ID, Attempt: d.Attempts, StreamID: d.StreamID, CreatedAt: d.CreatedAt}
@@ -152,7 +151,7 @@ func settle(d domain.ClaimedDelivery, next domain.Status, reason domain.SkipReas
 		ev = domain.Event{Type: domain.EventExpired}
 	default:
 		// Meta gets the stage ("render", "build"), not the message, which is
-		// stored scrubbed in last_error; event meta never holds free text (A12).
+		// stored scrubbed in last_error; event meta never holds free text.
 		stage, _, _ := strings.Cut(lastErr, ":")
 		ev = domain.Event{Type: domain.EventFailed, Meta: map[string]any{"error": stage}}
 	}
@@ -198,7 +197,7 @@ func failedDevices(results []provider.DeviceResult) int {
 	return n
 }
 
-// errCode is a short, address-free description of err for event meta (A12):
+// errCode is a short, address-free description of err for event meta:
 // the provider's code if it gave one, otherwise a coarse category.
 func errCode(err error) string {
 	var (

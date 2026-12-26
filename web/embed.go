@@ -1,5 +1,5 @@
-// Package web holds the static files the API serves: the web push demo page
-// (PLAN §24.6). They are embedded, so the binary is the whole deployment.
+// Package web holds the static files the API serves: the web push demo page.
+// They are embedded, so the binary is the whole deployment.
 package web
 
 import (

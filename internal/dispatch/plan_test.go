@@ -49,7 +49,7 @@ func TestPlan(t *testing.T) {
 			email, wa, sms := p.deliveries[0], p.deliveries[1], p.deliveries[2]
 			for _, d := range []domain.Delivery{email, sms} {
 				if d.Status != tc.wantStatus || !d.NextAttemptAt.Equal(tc.wantNotBef) {
-					t.Errorf("%s: %s at %v; want %s at %v (A2)", d.Channel, d.Status, d.NextAttemptAt, tc.wantStatus, tc.wantNotBef)
+					t.Errorf("%s: %s at %v; want %s at %v", d.Channel, d.Status, d.NextAttemptAt, tc.wantStatus, tc.wantNotBef)
 				}
 			}
 			if wa.Status != domain.StatusSkipped || wa.SkipReason != domain.SkipUnsupportedChannel ||

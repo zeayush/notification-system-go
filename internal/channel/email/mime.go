@@ -1,5 +1,5 @@
 // Package email sends email over SMTP through a pool of persistent
-// connections (PLAN §11.2), and builds tracked messages: click-tracked links,
+// connections, and builds tracked messages: click-tracked links,
 // an open pixel and one-click unsubscribe headers.
 //
 // It uses the standard library's net/smtp rather than a mail library: the
@@ -57,7 +57,7 @@ var oneLine = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
 // part quoted-printable. Lines end in CRLF.
 //
 // Headers: Message-ID is <delivery_id@domain>, the provider message ID that
-// bounces are matched on (PLAN §23); Auto-Submitted stops auto-responders
+// bounces are matched on; Auto-Submitted stops auto-responders
 // replying (RFC 3834); X-Notify-Delivery-ID is for finding a message in
 // Mailpit.
 func buildMessage(env envelope, c *provider.EmailContent) ([]byte, error) {
@@ -152,7 +152,7 @@ var addressRe = regexp.MustCompile(`[^\s<>"'()\[\],;:]+@[^\s<>"'()\[\],;:]+`)
 
 // redactAddresses removes addresses from an SMTP reply before it is stored
 // as last_error: servers echo the recipient ("<a@b.c>: Recipient address
-// rejected"), and addresses never go into history (A12).
+// rejected"), and addresses never go into history.
 func redactAddresses(s string) string {
 	return addressRe.ReplaceAllString(s, "[address]")
 }

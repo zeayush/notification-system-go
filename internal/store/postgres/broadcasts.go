@@ -12,7 +12,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// Broadcasts (PLAN §9, A4, A7, A19). The notification row moves
+// Broadcasts. The notification row moves
 // ACCEPTED → FANNING_OUT → DISPATCHED → COMPLETED, or to CANCELLING →
 // CANCELLED; each chunk moves PENDING → COMMITTED → ENQUEUED.
 
@@ -62,7 +62,7 @@ func scanBroadcast(row pgx.Row) (domain.Notification, error) {
 	return n, nil
 }
 
-// A13 as for GetNotification: $2 NULL is an admin. Index: notifications_pkey.
+// As for GetNotification, $2 NULL is an admin. Index: notifications_pkey.
 const broadcastSQL = `SELECT ` + broadcastCols + `
 FROM notifications
 WHERE id = $1 AND type = 'broadcast' AND ($2::uuid IS NULL OR client_id = $2)`
@@ -78,7 +78,7 @@ func (s *Store) Broadcast(ctx context.Context, id uuid.UUID, clientID *uuid.UUID
 	return n, nil
 }
 
-// --- planning (A19) ---
+// --- planning ---
 
 // SKIP LOCKED: two planners never wait on each other; each takes a different
 // broadcast or none. Index: notifications_broadcast_open.
@@ -92,7 +92,7 @@ FOR UPDATE SKIP LOCKED`
 // WithPlan claims the oldest due ACCEPTED broadcast and runs fn with it in the
 // claiming transaction, committing if fn returns nil. found is false when no
 // broadcast is due. An error rolls everything back: the broadcast is still
-// ACCEPTED with no chunks, and the next pass plans it again (A19).
+// ACCEPTED with no chunks, and the next pass plans it again.
 func (s *Store) WithPlan(ctx context.Context, fn func(*Tx, domain.Notification) error) (bool, error) {
 	found := false
 	err := s.WithTx(ctx, func(tx *Tx) error {
@@ -126,8 +126,8 @@ func audienceFilter(a domain.Audience, argN int) (string, []any) {
 	}
 }
 
-// One pass computes every chunk's boundaries (PLAN §9 walks the index with
-// one OFFSET query per chunk). For "all" the window reads users.seq's unique
+// One pass computes every chunk's boundaries, rather than one OFFSET
+// query per chunk. For "all" the window reads users.seq's unique
 // index in order and needs no sort.
 const boundariesSQL = `
 SELECT chunk_no, min(seq), max(seq)
@@ -209,7 +209,7 @@ func (s *Store) MarkChunksFanoutEnqueued(ctx context.Context, refs []domain.Chun
 	return nil
 }
 
-// --- chunk workers (A4, A7) ---
+// --- chunk workers ---
 
 // Index: broadcast_chunks_pkey.
 const chunkSQL = `SELECT chunk_no, start_seq, end_seq FROM broadcast_chunks WHERE notification_id = $1 AND chunk_no = $2`
@@ -271,7 +271,7 @@ func (s *Store) ChunkRecipients(ctx context.Context, n domain.Notification, c do
 	return out, nil
 }
 
-// A7: FOR SHARE on the notification serialises this transaction with
+// FOR SHARE on the notification serialises this transaction with
 // RequestCancel's UPDATE. Either the cancel commits first and this sees
 // CANCELLING, or this commits first and the finaliser's CancelPendingBatch,
 // which runs after the cancel, sees the new rows. No interleaving inserts rows
@@ -288,9 +288,9 @@ UPDATE broadcast_chunks SET status = 'COMMITTED', committed_at = now(), rows_cre
  WHERE notification_id = $1 AND chunk_no = $2`
 )
 
-// enqueued_at = now() at insert (A4): these rows are repaired per chunk (R7),
+// enqueued_at = now() at insert: these rows are repaired per chunk (R7),
 // so R1, which looks for enqueued_at IS NULL, must not pick them up as well.
-// next_attempt_at is the database's now() (A11). ON CONFLICT makes a re-run of
+// next_attempt_at is the database's now(). ON CONFLICT makes a re-run of
 // the same chunk insert nothing.
 const insertChunkDeliveriesSQL = `
 INSERT INTO deliveries
@@ -452,7 +452,7 @@ SELECT n.status, n.created_at,
  WHERE n.id = $1 AND n.type = 'broadcast' AND ($2::uuid IS NULL OR n.client_id = $2)`
 
 // Progress returns the broadcast's status, chunk counts and deliveries by
-// status. clientID nil is an admin. Errors: domain.ErrNotFound (A13).
+// status. clientID nil is an admin. Errors: domain.ErrNotFound.
 func (s *Store) Progress(ctx context.Context, id uuid.UUID, clientID *uuid.UUID) (domain.BroadcastProgress, error) {
 	var (
 		p        domain.BroadcastProgress
@@ -524,7 +524,7 @@ func (s *Store) Cancelling(ctx context.Context, limit int) ([]uuid.UUID, error) 
 	return ids, nil
 }
 
-// SENDING rows are left to finish (PLAN §9). SKIP LOCKED: a row a worker is
+// SENDING rows are left to finish. SKIP LOCKED: a row a worker is
 // claiming right now is skipped, and MarkCancelled waits for it. Index:
 // deliveries_progress.
 const cancelPendingBatchSQL = `
@@ -608,7 +608,7 @@ func (s *Store) Finalise(ctx context.Context) (domain.Finalised, error) {
 	return f, nil
 }
 
-// --- sweeper rules R6, R7 and the R4 rebuild (A4) ---
+// --- sweeper rules R6, R7 and the R4 rebuild ---
 
 func scanChunkRefs(rows pgx.Rows) ([]domain.ChunkRef, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (domain.ChunkRef, error) {

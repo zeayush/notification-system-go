@@ -48,7 +48,7 @@ type Recipient struct {
 	Name   string
 	Email  string
 	// Phone is as the client sent it. It is normalised by the service, and an
-	// invalid one only skips SMS (PLAN §8 step 4): it is not a request error.
+	// invalid one only skips SMS: it is not a request error.
 	Phone  string
 	Locale string
 }
@@ -135,7 +135,7 @@ func (r Recipient) validate() error {
 }
 
 func validateData(data map[string]any) error {
-	// A20: the renderer adds .user and .meta itself; data must not shadow them.
+	// The renderer adds .user and .meta itself; data must not shadow them.
 	for _, reserved := range []string{template.VarUser, template.VarMeta} {
 		if _, ok := data[reserved]; ok {
 			return &domain.ValidationError{Field: "data." + reserved, Msg: "reserved: the system sets it"}

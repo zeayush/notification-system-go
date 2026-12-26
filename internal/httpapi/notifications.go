@@ -21,8 +21,7 @@ const (
 	headerIdempotencyKey = "Idempotency-Key"
 	headerReplayed       = "Idempotent-Replayed"
 	// headerQueue is "deferred" when Redis was down at accept time. A header,
-	// not a body field, so a later replay can return the stored body unchanged
-	// (A8).
+	// not a body field, so a later replay can return the stored body unchanged.
 	headerQueue = "Notification-Queue"
 )
 
@@ -56,7 +55,7 @@ type recipientDTO struct {
 }
 
 // toCommand converts the DTO. headerKey is the Idempotency-Key header: the
-// key is a body field (PLAN §15), and the header is accepted too because it is
+// key is a body field, and the header is accepted too because it is
 // the common convention; if both are given they must agree. Business rules are
 // checked by dispatch (SendCommand.Validate), not here.
 func (req sendRequest) toCommand(headerKey string) (dispatch.SendCommand, error) {
@@ -136,7 +135,7 @@ func decodeData(raw json.RawMessage) (map[string]any, error) {
 	return data, nil
 }
 
-// acceptedResponse is the 202 body (PLAN §15 send example). Its bytes are
+// acceptedResponse is the 202 body. Its bytes are
 // stored and replayed unchanged, so changing this shape changes what replays
 // of new requests look like, never old ones.
 type acceptedResponse struct {
@@ -152,7 +151,7 @@ type acceptedDeliveryResponse struct {
 }
 
 // EncodeAccepted renders the 202 body. cmd/api passes it to dispatch
-// (dispatch.Config.Encode), which stores the bytes for replay (A8): the wire
+// (dispatch.Config.Encode), which stores the bytes for replay: the wire
 // shape lives in this package, the decision of when to store it in dispatch.
 func EncodeAccepted(a dispatch.Accepted) ([]byte, error) {
 	resp := acceptedResponse{ID: a.ID.String(), Deliveries: make([]acceptedDeliveryResponse, len(a.Deliveries))}
@@ -337,7 +336,7 @@ func (h *handlers) sendNotification(w http.ResponseWriter, r *http.Request) {
 }
 
 // getNotification returns a transactional notification with each delivery's
-// event timeline. Another client's notification is 404 (A13).
+// event timeline. Another client's notification is 404.
 func (h *handlers) getNotification(w http.ResponseWriter, r *http.Request) {
 	c, err := clientFrom(r.Context())
 	if err != nil {
@@ -368,7 +367,7 @@ func (h *handlers) getNotification(w http.ResponseWriter, r *http.Request) {
 
 // userDeliveries pages through a user's delivery history, newest first:
 // ?limit=1..200 (default 50) and ?before=<next_cursor>. Only the calling
-// client's deliveries are listed (A13).
+// client's deliveries are listed.
 func (h *handlers) userDeliveries(w http.ResponseWriter, r *http.Request) {
 	c, err := clientFrom(r.Context())
 	if err != nil {

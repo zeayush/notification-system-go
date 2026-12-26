@@ -21,9 +21,9 @@ type ReconcilerConfig struct {
 	MaxBatches int
 }
 
-// Reconciler applies receipts parked before their delivery caught up (A22):
+// Reconciler applies receipts parked before their delivery caught up:
 // opens and clicks on a row a worker still owned, and SMS delivery reports
-// that beat the provider message ID (PLAN §24.8 E).
+// that beat the provider message ID.
 type Reconciler struct {
 	st      ReconcileStore
 	cfg     ReconcilerConfig

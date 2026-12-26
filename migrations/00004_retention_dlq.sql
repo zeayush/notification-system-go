@@ -1,4 +1,4 @@
--- Day 8: the retention job's bookkeeping, and the indexes behind retention
+-- The retention job's bookkeeping, and the indexes behind retention
 -- and the dead-letter list.
 
 -- +goose Up

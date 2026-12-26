@@ -1,6 +1,6 @@
 // Package tracking makes and checks the signed tokens in tracking, click and
 // unsubscribe URLs, rewrites email links for click tracking, and holds the
-// open pixel. It is pure: no I/O and no HTTP handlers (A14). The handlers live
+// open pixel. It is pure: no I/O and no HTTP handlers. The handlers live
 // in internal/httpapi/tracking.go.
 package tracking
 
@@ -14,7 +14,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Purpose separates token types (A16): the purpose byte is part of the MAC
+// Purpose separates token types: the purpose byte is part of the MAC
 // input, so a token minted for one purpose is a different function of the
 // key from every other purpose's, and an open token can't unsubscribe.
 type Purpose byte

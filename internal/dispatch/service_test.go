@@ -408,7 +408,7 @@ func TestSend_SendAtWithinTheHorizonIsDelayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !next.Equal(due) {
-		t.Errorf("next_attempt_at = %v; want send_at %v (A2)", next, due)
+		t.Errorf("next_attempt_at = %v; want send_at %v", next, due)
 	}
 }
 
@@ -480,7 +480,7 @@ func TestSend_RedisDownIsDeferred(t *testing.T) {
 	}
 
 	// The replay is the same body; whether the original was deferred is not
-	// part of it (A8).
+	// part of it.
 	again, err := e.svc.Send(t.Context(), e.client, command("k1"))
 	if err != nil || !bytes.Equal(again.Body, res.Body) {
 		t.Fatalf("replay: %v, %s", err, again.Body)

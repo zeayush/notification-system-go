@@ -35,7 +35,7 @@ type pendingRow struct {
 	receivedAt time.Time
 }
 
-// ReconcilePending applies up to batch parked receipts (A22), in one
+// ReconcilePending applies up to batch parked receipts, in one
 // transaction:
 //
 //   - matched and moved, or already ahead: deleted. The event is recorded now

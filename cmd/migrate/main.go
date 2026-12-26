@@ -1,5 +1,5 @@
 // Command migrate applies the schema migrations and bootstraps the first admin
-// API client. It runs as a one-shot job (A14): compose starts api and worker
+// API client. It runs as a one-shot job: compose starts api and worker
 // only after it has completed, so replicas never race migrations and the API
 // needs no DDL privileges.
 //
@@ -94,7 +94,7 @@ func run() int {
 }
 
 // seedTemplates installs the hotel's templates through the template admin, so
-// they pass the same validation as an operator's (A21). Templates that already
+// they pass the same validation as an operator's. Templates that already
 // have a published version are left alone.
 func seedTemplates(ctx context.Context, st *postgres.Store, log *slog.Logger) error {
 	files, err := seed.Load(seed.HotelFS())
@@ -160,7 +160,7 @@ func bootstrapAdmin(ctx context.Context, st adminStore, configured config.Secret
 }
 
 // bootstrapDemo creates the "demo" client, holding only the demo scope, from
-// DEMO_API_KEY if it is set (PLAN §24.6). The key ships in the demo page, so
+// DEMO_API_KEY if it is set. The key ships in the demo page, so
 // it is never generated here: the operator chooses it, knowing it is public.
 // To rotate it, disable the old client; a client named "demo" is not
 // replaced.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The headline demo: one send reaches a phone (web push), an SMS and an
-# email (PLAN §19).
+# email.
 #
 #   ME_EMAIL=you@example.com ME_PHONE=+9198xxxxxxxx make demo
 #

@@ -59,7 +59,7 @@ func TestInsertNotification_ConflictReturnsTheStoredRecord(t *testing.T) {
 	st, db := newStore(t)
 	first := newNotification(t, db, "k1")
 	// Deliberately odd spacing and key order: the replay must be these bytes,
-	// not a re-encoding of them (A8).
+	// not a re-encoding of them.
 	body := []byte(`{"id":"x",  "deliveries":[{"status":"PENDING","channel":"email"}]}`)
 
 	if inserted, _ := accept(t, st, first, body); !inserted {
@@ -155,7 +155,7 @@ func TestGetNotification_Tenancy(t *testing.T) {
 	}
 	other := pgtest.InsertClient(t, db, pgtest.ClientRow{})
 	if _, err := st.GetNotification(t.Context(), n.ID, &other); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("other client: err = %v; want ErrNotFound (A13)", err)
+		t.Errorf("other client: err = %v; want ErrNotFound", err)
 	}
 }
 

@@ -23,7 +23,7 @@ var (
 	providerRe = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 )
 
-// Lengths past which a source is legal but probably wrong (PLAN §12).
+// Lengths past which a source is legal but probably wrong.
 const (
 	pushTitleMax   = 65  // runes; longer titles are truncated on most devices
 	pushBodyMax    = 240 // runes; iOS shows about four lines

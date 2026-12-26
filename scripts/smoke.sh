@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Done-when checks so far: compose dev slice + migrate + API, then curl the
-# Day 1 surface (users, preferences, auth, metrics), the Day 2 surface (the
-# seeded templates and their preview), the Day 3 send path (accept,
-# enqueue, replay, timeline), the Day 4 worker (sink sends, retries), Day 5
-# email tracking (open, click, unsubscribe), Day 6 push (the sink's FCM
-# fake, dead tokens, push receipts), Day 7 SMS (delivery reports, the
-# reconciler, chaos, failover and the circuit breaker), Day 8 (expiry,
-# send_at, dead letters and redrive, metrics, degraded /readyz) and Day 9
-# (broadcasts: accept, replay, complete, empty audience, cancel).
-# Needs Docker, Go and jq. Leaves the compose stack running. Each day appends
-# its checks.
+# Smoke test: starts the compose dev slice, migrates, runs the API, worker and
+# sink on the host, and checks every feature with curl: users and preferences,
+# templates, the send path, retries, email tracking, push, SMS with failover,
+# expiry and dead letters, and broadcasts.
+#
+# Needs Docker, Go and jq. Leaves the compose stack running.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -63,15 +58,15 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$API/v1/users/guest_42")
 curl -fsS "$API/metrics" | grep -q 'notif_api_requests_total{code="200",route="PUT /v1/users/{id}"}' \
   || fail "route-labelled metric missing"
 
-echo "Day 1 smoke: OK"
+echo "smoke: users, preferences, auth: OK"
 
-# --- Day 2: templates --------------------------------------------------------
+# --- templates --------------------------------------------------------
 
 tmpl=$(curl -fsS "$API/v1/templates/booking_confirmed" "${auth[@]}")
 echo "$tmpl" | jq -e '.active_version >= 1 and (.versions | length) >= 1' >/dev/null \
   || fail "seeded template: $tmpl"
 
-# The PLAN's done-when payload: every channel renders, with no errors.
+# Every channel renders, with no errors.
 preview=$(curl -fsS -X POST "$API/v1/templates/booking_confirmed/preview" "${auth[@]}" \
   -d '{"locale":"en","data":{"reservation_id":"R1","check_in":"2027-01-24","amount_paise":845000}}')
 echo "$preview" | jq -e '
@@ -91,9 +86,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/v1/templates/booking
   -H "Authorization: Bearer $(go run ./cmd/migrate keygen)" -d '{}')
 [[ $code == 401 ]] || fail "preview with an unknown key returned $code, want 401"
 
-echo "Day 2 smoke: OK"
+echo "smoke: templates: OK"
 
-# --- Day 3: the send path ----------------------------------------------------
+# --- the send path ----------------------------------------------------
 
 # The stack outlives the script, so keys are unique per run and stream
 # lengths are compared before and after (no worker consumes them yet).
@@ -115,7 +110,7 @@ jq -e '
 ' /tmp/send1.json >/dev/null || fail "send body: $(cat /tmp/send1.json)"
 [[ $(xlen q:email:high) == $((email_before + 1)) ]] || fail "q:email:high did not grow by one"
 
-# Replay: 200, the header, and the same bytes (A8).
+# Replay: 200, the header, and the same bytes.
 code=$(curl -sS -o /tmp/send2.json -D /tmp/send2.h -w '%{http_code}' -X POST "$API/v1/notifications" \
   "${auth[@]}" -d "$send_body")
 [[ $code == 200 ]] || fail "replay returned $code"
@@ -139,9 +134,9 @@ history=$(curl -fsS "$API/v1/users/guest_42/deliveries?limit=2" "${auth[@]}")
 echo "$history" | jq -e '(.deliveries | length) == 2 and (.next_cursor | length) > 0' >/dev/null \
   || fail "history: $history"
 
-echo "Day 3 smoke: OK"
+echo "smoke: send path: OK"
 
-# --- Day 4: the worker -------------------------------------------------------
+# --- the worker -------------------------------------------------------
 
 SINK=http://127.0.0.1:18090
 go build -o /tmp/notify-sink ./cmd/sink
@@ -176,8 +171,8 @@ wait_status() { # ID STATUS SECONDS [CHANNEL]
   return 1
 }
 
-# The Day 3 send is picked up and sent.
-wait_status "$id" SENT 15 || wfail "Day 3 email is $(email_status "$id"), want SENT"
+# The earlier send is picked up and sent.
+wait_status "$id" SENT 15 || wfail "the earlier email is $(email_status "$id"), want SENT"
 curl -fsS "$SINK/ledger/summary" | jq -e '.received >= 1 and .duplicates == 0' >/dev/null \
   || wfail "sink ledger: $(curl -fsS "$SINK/ledger/summary")"
 
@@ -201,9 +196,9 @@ curl -fsS "$API/v1/notifications/$id2" "${auth[@]}" \
 curl -fsS "http://127.0.0.1:19091/metrics" | grep -q '^notif_deliveries_total{channel="email",provider="smtp",result="sent"}' \
   || wfail "worker metric notif_deliveries_total missing"
 
-echo "Day 4 smoke: OK"
+echo "smoke: worker: OK"
 
-# --- Day 5: email tracking ----------------------------------------------------
+# --- email tracking ----------------------------------------------------
 
 # booking_held has a CTA link ("Pay now"); its category, transactional, can
 # be unsubscribed from.
@@ -268,9 +263,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$unsub" -d 'List-Unsubscr
 # Restore it, so the next run starts from the same state.
 curl -fsS -X PUT "$API/v1/users/guest_42/preferences" "${auth[@]}" -d '{"transactional":{"email":true}}' >/dev/null
 
-echo "Day 5 smoke: OK"
+echo "smoke: email tracking: OK"
 
-# --- Day 6: push --------------------------------------------------------------
+# --- push --------------------------------------------------------------
 
 # Two browsers for guest_42: one live, one whose token FCM no longer knows
 # (the sink's FCM fake answers UNREGISTERED for "dead*").
@@ -328,9 +323,9 @@ curl -fsS "http://127.0.0.1:19091/metrics" | grep -q '^notif_deliveries_total{ch
 # Leave guest_42 with no live devices, so the next run starts the same.
 curl -fsS -o /dev/null -X DELETE "$API/v1/users/guest_42/devices/$live" "${auth[@]}"
 
-echo "Day 6 smoke: OK"
+echo "smoke: push: OK"
 
-# --- Day 7: SMS, delivery reports, failover, breaker ---------------------------
+# --- SMS, delivery reports, failover, breaker ---------------------------
 
 admin_auth=(-H "Authorization: Bearer $KEY")
 sms_send() { # KEY → the notification ID
@@ -394,9 +389,9 @@ wait_status "$id8" DELIVERED 15 sms || wfail "after recovery sms is $(status_of 
 [[ $(sms_field "$id8" provider) == msg91 && $(breaker msg91) == 0 ]] \
   || wfail "after recovery: provider $(sms_field "$id8" provider), msg91 breaker $(breaker msg91)"
 
-echo "Day 7 smoke: OK"
+echo "smoke: SMS: OK"
 
-# --- Day 8: time rules, dead letters, metrics, degraded mode -------------------
+# --- time rules, dead letters, metrics, degraded mode -------------------
 
 email_send() { # KEY [EXTRA JSON FIELDS] → the response file /tmp/send8.json; prints the HTTP code
   curl -sS -o /tmp/send8.json -D /tmp/send8.headers -w '%{http_code}' -X POST "$API/v1/notifications" "${auth[@]}" \
@@ -473,9 +468,9 @@ wait_status "$id12" SENT 30 || wfail "deferred email is $(email_status "$id12"),
 sleep 1.2
 curl -fsS "$API/readyz" | jq -e '.status == "ready"' >/dev/null || fail "/readyz not ready after Redis is back"
 
-echo "Day 8 smoke: OK"
+echo "smoke: time rules, dead letters: OK"
 
-# --- Day 9: broadcasts -------------------------------------------------------------
+# --- broadcasts -------------------------------------------------------------
 
 run9=$(date +%s)-$RANDOM
 bc_users=()
@@ -530,4 +525,4 @@ for m in notif_fanout_rows_total notif_fanout_chunks_total notif_broadcasts_plan
   grep -q "^$m" <<<"$worker_metrics" || wfail "worker metric $m missing"
 done
 
-echo "Day 9 smoke: OK"
+echo "smoke: broadcasts: OK"

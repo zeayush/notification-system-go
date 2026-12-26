@@ -3,7 +3,6 @@ module github.com/zeayush/notification-system-go
 go 1.26.12
 
 // Direct dependencies only; `go mod tidy` adds the indirect ones and go.sum.
-// Each dependency arrives in the change that first needs it (IMPLEMENTATION_PLAN.md, go.mod).
 require (
 	github.com/emersion/go-smtp v0.25.1
 	github.com/google/uuid v1.6.0
@@ -21,7 +20,7 @@ require (
 	golang.org/x/time v0.12.0
 )
 
-// The SDK is its own module (A15) so importers get only the standard library;
+// The SDK is its own module so importers get only the standard library;
 // test/e2e drives the service through it, from this directory.
 require github.com/zeayush/notification-system-go/pkg/client v0.0.0
 

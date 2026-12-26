@@ -1,5 +1,5 @@
-// Command sink is a fake provider for local runs, tests and benchmarks
-// (PLAN §3): it accepts messages, records them in a ledger, and fails on
+// Command sink is a fake provider for local runs, tests and benchmarks:
+// it accepts messages, records them in a ledger, and fails on
 // demand through knobs.
 //
 // It serves the generic endpoint of the sink sender, an SMTP server for the

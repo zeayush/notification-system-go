@@ -38,7 +38,7 @@ type RetentionConfig struct {
 	Pause time.Duration
 }
 
-// Retention keeps the event log and the idempotency data bounded (PLAN §6).
+// Retention keeps the event log and the idempotency data bounded.
 type Retention struct {
 	st      retentionStore
 	cfg     RetentionConfig

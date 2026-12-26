@@ -1,4 +1,4 @@
-# Alerts on the system's own failure modes (PLAN §19, §23). Each says what
+# Alerts on the system's own failure modes. Each says what
 # it means and where to look; thresholds are starting points for a demo
 # deployment, to be tuned against real traffic.
 groups:
@@ -46,7 +46,7 @@ groups:
         expr: sum(rate(notif_stale_outcomes_total[10m])) > 0
         labels: {severity: warn}
         annotations:
-          summary: "Outcomes are being fenced out (A1)"
+          summary: "Outcomes are being fenced out"
           description: >-
             A worker held a row past its lease: sends slower than LEASE, or GC
             pauses. Each one is a possible duplicate message.

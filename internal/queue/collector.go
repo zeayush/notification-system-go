@@ -13,7 +13,7 @@ import (
 // collectTimeout bounds one scrape's Redis round trip.
 const collectTimeout = time.Second
 
-// Collector reports queue depth at scrape time (PLAN §19): XLEN and the
+// Collector reports queue depth at scrape time: XLEN and the
 // pending (delivered, unacked) count of every stream, and the size of the
 // delayed set. Computed on demand, so there is no loop to keep in step.
 //

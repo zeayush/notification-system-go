@@ -13,7 +13,7 @@ import (
 
 // keyChaos is the hash holding one provider's chaos settings: chaos:{name}
 // with fields error_rate and latency_ms. Missing means no chaos. It is here
-// because this package owns every Redis key (PLAN §24.9), and Redis is what
+// because this package owns every Redis key, and Redis is what
 // every worker shares.
 func keyChaos(name string) string { return "chaos:" + name }
 

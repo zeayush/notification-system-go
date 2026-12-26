@@ -157,7 +157,7 @@ func bodyLimit(n int64) middleware {
 	}
 }
 
-// timeout gives the request context a deadline. Not http.TimeoutHandler (A17),
+// timeout gives the request context a deadline. Not http.TimeoutHandler,
 // which buffers the whole response and hides the handler's own errors: the
 // store and Redis already honour the context, and a deadline surfaces as 503.
 func timeout(d time.Duration) middleware {

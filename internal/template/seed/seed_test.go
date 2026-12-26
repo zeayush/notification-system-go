@@ -16,7 +16,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/template/seed"
 )
 
-// The hotel repo's Kind constants (its docs/PLAN.md §8). The keys must match
+// The hotel repo's Kind constants. The keys must match
 // them exactly: the hotel sends the kind as the template key.
 var hotelKinds = []string{
 	"booking_held", "hold_expiring", "hold_expired", "booking_confirmed", "checkin_reminder",
@@ -44,7 +44,7 @@ func TestHotelKeysMatchKinds(t *testing.T) {
 }
 
 // Every source validates with no errors and no warnings: a seed template that
-// needs a fourth SMS segment or forgets a variable fails CI (A21).
+// needs a fourth SMS segment or forgets a variable fails CI.
 func TestHotelSourcesValidateClean(t *testing.T) {
 	t.Parallel()
 	for _, f := range loadHotel(t) {
@@ -89,7 +89,7 @@ func TestApplyInstallsOnceAndRenders(t *testing.T) {
 
 	for _, f := range files {
 		// With the full example, and with only the data some channel requires
-		// (every optional variable absent, A20).
+		// (every optional variable absent).
 		required := map[string]any{}
 		for _, src := range f.Sources {
 			for _, name := range src.RequiredVars {
@@ -102,8 +102,8 @@ func TestApplyInstallsOnceAndRenders(t *testing.T) {
 	}
 }
 
-// PLAN Day 2 done-when, with the exact payload of the curl check.
-func TestBookingConfirmedDoneWhen(t *testing.T) {
+// The same payload scripts/smoke.sh sends.
+func TestBookingConfirmedSmokePayload(t *testing.T) {
 	t.Parallel()
 	store := newMemStore()
 	admin := template.NewAdmin(store, template.NewRenderer(store))

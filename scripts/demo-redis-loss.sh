@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Redis is wiped in the middle of a broadcast, and nothing is lost (PLAN §19):
+# Redis is wiped in the middle of a broadcast, and nothing is lost:
 # Postgres is the source of truth and the sweeper rebuilds the queues (R4).
 #
 #   make bench && make demo-redis-loss               # USERS=200000 by default

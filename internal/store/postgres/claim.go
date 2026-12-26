@@ -12,7 +12,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// Claim and load in one statement (PLAN §10, §24.10, with A1, A2, A11).
+// Claim and load in one statement.
 //
 // The data-modifying CTE runs exactly once, and the outer SELECT reads its
 // RETURNING rows, not the table, so "claim" and "load" can't disagree.
@@ -23,8 +23,8 @@ import (
 // basis of "only one worker sends a delivery".
 //
 // Durations travel as float seconds ($2, $3), so no interval encoding is
-// involved. now() is the database's clock: every comparison happens here
-// (A11), and $3, the skew, lets a row due a moment from now be taken instead
+// involved. now() is the database's clock: every comparison happens here,
+// and $3, the skew, lets a row due a moment from now be taken instead
 // of acked and lost.
 //
 // Index: deliveries_pkey for ANY($1); the joins are by primary key, except
@@ -74,7 +74,7 @@ type deviceJSON struct {
 // them with everything a send needs. IDs that aren't claimable (not due,
 // leased by another worker, already settled, missing) are simply absent: the
 // caller acks their stream entries. The returned Attempts is the value after
-// this claim's increment, the fencing token for the outcome (A1).
+// this claim's increment, the fencing token for the outcome.
 func (s *Store) ClaimBatch(ctx context.Context, ids []uuid.UUID, lease, skew time.Duration) ([]domain.ClaimedDelivery, error) {
 	if len(ids) == 0 {
 		return nil, nil

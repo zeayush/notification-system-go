@@ -214,7 +214,7 @@ func (h *handlers) getUser(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteUser removes contact data and devices and keeps the anonymised delivery
-// history (A12).
+// history.
 func (h *handlers) deleteUser(w http.ResponseWriter, r *http.Request) {
 	id, err := userID(r)
 	if err != nil {

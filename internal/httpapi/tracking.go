@@ -19,7 +19,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/tracking"
 )
 
-// The public tracking endpoints (PLAN §14). They are unauthenticated: the
+// The public tracking endpoints. They are unauthenticated: the
 // signed token in the URL is the credential.
 const (
 	// recordTimeout bounds recording an open, click or unsubscribe. The

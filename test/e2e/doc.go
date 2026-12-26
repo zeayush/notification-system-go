@@ -1,6 +1,6 @@
 // Package e2e drives the whole system in compose the way the hotel will:
-// through pkg/client, with the sink standing in for every provider (PLAN
-// §16, §18). The tests carry the e2e build tag, so go test ./... skips them:
+// through pkg/client, with the sink standing in for every provider.
+// The tests carry the e2e build tag, so go test ./... skips them:
 //
 //	make bench
 //	make e2e      # go test -tags e2e -count=1 ./test/e2e/...

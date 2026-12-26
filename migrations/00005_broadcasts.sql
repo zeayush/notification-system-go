@@ -1,4 +1,4 @@
--- Day 9: the index behind the broadcast planner and finaliser.
+-- The index behind the broadcast planner and finaliser.
 
 -- +goose Up
 

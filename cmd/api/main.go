@@ -1,4 +1,4 @@
-// Command api serves the HTTP API. It is wiring only (PLAN §24.1): read config,
+// Command api serves the HTTP API. It is wiring only: read config,
 // construct the concrete types, run. It grows each day as services are added.
 //
 //	api              serve
@@ -81,7 +81,7 @@ func run() int {
 	defer pool.Close()
 
 	// Redis down at start is not fatal: the API accepts sends without it and the
-	// sweeper enqueues them later (PLAN §8 step 7). A malformed URL is fatal.
+	// sweeper enqueues them later. A malformed URL is fatal.
 	rdb, err := redisx.Open(ctx, cfg.Redis.Options())
 	if rdb == nil {
 		log.Error("open redis", logging.Err(err))

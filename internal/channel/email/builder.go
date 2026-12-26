@@ -10,7 +10,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/worker"
 )
 
-// Builder adds tracking to the base message (PLAN §11.2): click-tracked
+// Builder adds tracking to the base message: click-tracked
 // links and an open pixel in the HTML part, and one-click unsubscribe
 // headers unless the category is mandatory. The text part is left alone:
 // rewriting URLs in plain text is fragile, and text-only clicks are rare.

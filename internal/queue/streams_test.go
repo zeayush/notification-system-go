@@ -118,7 +118,7 @@ func TestReadTimeoutReturnsNothing(t *testing.T) {
 	}
 }
 
-// A5 regression test: after a wipe, the API (or the sweeper) XADDs before any
+// After a wipe, the API (or the sweeper) XADDs before any
 // worker recreates the group. The group must be recreated at 0, not $, or those
 // entries are skipped.
 func TestReadRecreatesGroupAtZeroAfterWipe(t *testing.T) {

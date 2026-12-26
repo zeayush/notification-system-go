@@ -108,7 +108,7 @@ func (e *OpenError) Error() string {
 //  3. Timeouts, cancellations, network errors, truncated responses and
 //     connection resets: retryable. These are AMBIGUOUS. The provider may
 //     have accepted the message before the connection died, so a retry may
-//     deliver it twice (PLAN §22). That is the price of at-least-once; the
+//     deliver it twice. That is the price of at-least-once; the
 //     alternative is dropping messages the provider never saw.
 //  4. Anything else: retryable. "Permanent" is a claim only the provider can
 //     make; an unknown error from our side is assumed transient.

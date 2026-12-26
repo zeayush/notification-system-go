@@ -1,4 +1,4 @@
-// Package fanout is the broadcast path (PLAN §9, A4, A7, A19): accept one row,
+// Package fanout is the broadcast path: accept one row,
 // split the audience into chunks, expand each chunk into deliveries, and move
 // the broadcast through
 //
@@ -19,7 +19,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/queue"
 )
 
-// PlanTx is the work done inside the planning transaction (A19). *postgres.Tx
+// PlanTx is the work done inside the planning transaction. *postgres.Tx
 // satisfies it.
 type PlanTx interface {
 	Boundaries(ctx context.Context, a domain.Audience, size int) ([]domain.Chunk, error)
@@ -71,7 +71,7 @@ type Catalog interface {
 	// Meta is the active version, for accepting a broadcast.
 	Meta(ctx context.Context, key string) (domain.TemplateMeta, error)
 	// Version is the pinned version, for expanding its chunks: a template
-	// published mid-broadcast must not change later chunks' channels (PLAN §22).
+	// published mid-broadcast must not change later chunks' channels.
 	Version(ctx context.Context, key string, version int) (domain.TemplateMeta, error)
 }
 

@@ -18,7 +18,7 @@ type FinaliserConfig struct {
 	Pause       time.Duration // between cancel batches, so a big cancel doesn't flood the WAL
 }
 
-// Finaliser makes the slow, periodic broadcast transitions (PLAN §24.7). One
+// Finaliser makes the slow, periodic broadcast transitions. One
 // replica runs it at a time, under an advisory lock.
 type Finaliser struct {
 	store   FinaliserStore
@@ -52,7 +52,7 @@ const cancellingPage = 100
 //  1. Cancel: for each CANCELLING broadcast, cancel its unsent deliveries in
 //     batches until none is left, then CANCELLING → CANCELLED once no
 //     delivery is active (SENDING ones finish first). Why no chunk can insert
-//     rows behind the last batch is A7: see postgres.Store.CommitChunk.
+//     rows behind the last batch: see postgres.Store.CommitChunk.
 //  2. FANNING_OUT with every chunk ENQUEUED → DISPATCHED: the fallback for a
 //     worker that died before FinishChunk, or two last chunks finishing at once.
 //  3. DISPATCHED with no active delivery → COMPLETED.

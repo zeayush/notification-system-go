@@ -87,7 +87,7 @@ func msg91Status(r msg91Report) domain.Status {
 // ProviderReceipts applies delivery reports from provider, matched by
 // message ID. A report that beats the worker's outcome (the request ID isn't
 // stored yet, or the row is still owned) is parked for the reconciler: the
-// receipt race (PLAN §24.8 E). It returns an error only if the store failed,
+// receipt race. It returns an error only if the store failed,
 // so the provider retries the webhook; unmatched reports are not errors.
 func (s *Service) ProviderReceipts(ctx context.Context, provider string, rs []ProviderReceipt) error {
 	for _, r := range rs {

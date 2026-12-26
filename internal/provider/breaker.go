@@ -46,7 +46,7 @@ func (s State) String() string {
 const probeBusyWait = time.Second
 
 // Breaker stops calling a failing provider and probes it before trusting it
-// again (PLAN §11.3, §24.5). Its state is per process: replicas trip
+// again. Its state is per process: replicas trip
 // independently.
 //
 // Only retryable failures count against the provider. A Permanent or

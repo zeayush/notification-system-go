@@ -17,7 +17,7 @@ type knob struct {
 	ErrorStatus int     `json:"error_status"` // the rejection's status; 0 means 503
 	// DLRDelayMS is how long after accepting an SMS the fake MSG91 and Twilio
 	// report it delivered. 0 reports at once, usually before the worker has
-	// stored the message ID: the receipt race (PLAN §24.8 E).
+	// stored the message ID: the receipt race.
 	DLRDelayMS int `json:"dlr_delay_ms"`
 }
 

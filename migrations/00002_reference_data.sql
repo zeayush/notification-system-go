@@ -1,5 +1,5 @@
 -- The four categories and their default channel matrix. Re-runnable.
--- Templates are NOT seeded here: cmd/migrate loads them through the validator (A21).
+-- Templates are NOT seeded here: cmd/migrate loads them through the validator.
 
 -- +goose Up
 

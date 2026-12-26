@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// Retention (PLAN §6 "Retention job"): batched deletes, so a run never holds
+// Retention: batched deletes, so a run never holds
 // long locks or writes one huge WAL burst. At real scale delivery_events
 // would be partitioned by month and old partitions dropped, which is instant
 // and leaves no dead tuples; at this size batched DELETE is the right tool.
-// Every age is compared with the database clock (A11).
+// Every age is compared with the database clock.
 
 // JobRetention is the retention job's row in the maintenance table.
 const JobRetention = "retention"

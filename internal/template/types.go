@@ -1,12 +1,11 @@
-// Package template validates, compiles and renders notification templates
-// (PLAN §12).
+// Package template validates, compiles and renders notification templates.
 //
 // A template key (booking_confirmed) has immutable versions; each version has
 // one source per (channel, locale). Publishing sets the active version, and a
 // notification pins the version it was accepted with. Text fields render with
 // text/template; the email HTML renders with html/template inside a shared
 // layout. Both fail on a missing key ("missingkey=error"); optional variables
-// are declared, so they never miss (A20).
+// are declared, so they never miss.
 package template
 
 import (
@@ -36,7 +35,7 @@ var ErrNoTemplate = errors.New("no template for channel")
 
 // RenderError is a template that failed to execute against the data it was
 // given: a value of the wrong type, a link that isn't a URL. It is permanent,
-// because rendering is deterministic (A8): a retry fails the same way.
+// because rendering is deterministic: a retry fails the same way.
 type RenderError struct {
 	Ref   domain.TemplateRef
 	Field string

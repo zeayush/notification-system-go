@@ -1,12 +1,12 @@
 package worker
 
-// The worker's guarantees (PLAN §2) against real Postgres and Redis:
+// The worker's guarantees against real Postgres and Redis:
 //
 //	at-least-once, no loss           TestSendsEachDeliveryOnce, TestRedisWipe, TestWorkerDiesAfterClaim
-//	Redis is disposable (A3)         TestRedisWipe
+//	Redis is disposable         TestRedisWipe
 //	retries with backoff             TestRetryThenSuccess
-//	a late worker can't win (A1)     TestStaleOutcomeIsFenced (and the duplicate it costs, measured)
-//	never before not-before (A2)     TestScheduledNotSentEarly
+//	a late worker can't win     TestStaleOutcomeIsFenced (and the duplicate it costs, measured)
+//	never before not-before     TestScheduledNotSentEarly
 //	cancelled means not sent         TestCancelledIsNotSent
 //	graceful shutdown drains         TestShutdownDrains
 //	a dead consumer's entries move   TestXAutoClaim
@@ -355,7 +355,7 @@ func TestWorkerDiesAfterClaim(t *testing.T) {
 	}
 }
 
-// A1 end to end: attempt 1 is still sending when its lease expires; the
+// Attempt 1 is still sending when its lease expires; the
 // sweeper re-queues; attempt 2 sends and wins; attempt 1's late SENT is fenced
 // out and recorded. The ledger shows the duplicate this costs.
 func TestStaleOutcomeIsFenced(t *testing.T) {
@@ -393,7 +393,7 @@ func TestStaleOutcomeIsFenced(t *testing.T) {
 	}
 }
 
-// TestRedisWipe is the Day 4 exit criterion: Redis loses everything, and
+// TestRedisWipe: Redis loses everything, and
 // Postgres alone is enough to finish every delivery.
 func TestRedisWipe(t *testing.T) {
 	t.Parallel()
@@ -436,7 +436,7 @@ func TestRedisWipe(t *testing.T) {
 	}
 }
 
-// A2: a stray entry for a row that isn't due yet must not send it early.
+// A stray entry for a row that isn't due yet must not send it early.
 func TestScheduledNotSentEarly(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

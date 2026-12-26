@@ -9,7 +9,7 @@ import (
 )
 
 // Epoch returns the current epoch. ok is false if there is none: Redis is new,
-// or lost its data, and the sweeper must rebuild the queues from Postgres (A3).
+// or lost its data, and the sweeper must rebuild the queues from Postgres.
 func (q *Queue) Epoch(ctx context.Context) (epoch string, ok bool, err error) {
 	v, err := q.rdb.Get(ctx, KeyEpoch).Result()
 	switch {

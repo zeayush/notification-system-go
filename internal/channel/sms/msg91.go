@@ -1,5 +1,5 @@
 // Package sms sends SMS through MSG91 (primary) and Twilio (secondary), with
-// failover between them within one attempt (PLAN §11.3).
+// failover between them within one attempt.
 //
 // Both clients run against cmd/sink by default. Their request and response
 // shapes follow the providers' public API docs as of writing; check them

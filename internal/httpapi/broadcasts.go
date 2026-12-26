@@ -11,7 +11,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/fanout"
 )
 
-// broadcasts serves /v1/broadcasts (PLAN §9, §15).
+// broadcasts serves /v1/broadcasts.
 type broadcasts struct {
 	svc  Broadcaster
 	errs *errorWriter
@@ -70,7 +70,7 @@ type broadcastAcceptedResponse struct {
 }
 
 // EncodeBroadcastAccepted renders the 202 body of POST /v1/broadcasts. cmd/api
-// passes it to fanout (fanout.Config.Encode), which stores it for replay (A8).
+// passes it to fanout (fanout.Config.Encode), which stores it for replay.
 func EncodeBroadcastAccepted(a fanout.Accepted) ([]byte, error) {
 	return json.Marshal(broadcastAcceptedResponse{ID: a.ID.String(), Status: string(a.Status)})
 }
@@ -116,8 +116,7 @@ func (b *broadcasts) create(w http.ResponseWriter, r *http.Request) {
 	writeRawJSON(w, status, res.Body)
 }
 
-// progress serves GET /v1/broadcasts/{id}. Another client's broadcast is 404
-// (A13).
+// progress serves GET /v1/broadcasts/{id}. Another client's broadcast is 404.
 func (b *broadcasts) progress(w http.ResponseWriter, r *http.Request) {
 	c, err := clientFrom(r.Context())
 	if err != nil {

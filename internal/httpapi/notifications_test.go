@@ -231,7 +231,7 @@ func TestGetNotificationRoute_TenancyAndBroadcasts(t *testing.T) {
 	path := "/v1/notifications/" + h.notifications.n.ID.String()
 
 	if rec := h.do(t, http.MethodGet, path, h.sendKey, ""); rec.Code != http.StatusNotFound {
-		t.Errorf("another client's notification: %d; want 404 (A13)", rec.Code)
+		t.Errorf("another client's notification: %d; want 404", rec.Code)
 	}
 	if rec := h.do(t, http.MethodGet, path, h.adminKey, ""); rec.Code != http.StatusOK {
 		t.Errorf("admin: %d; want 200", rec.Code)

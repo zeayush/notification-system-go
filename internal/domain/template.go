@@ -38,7 +38,7 @@ type TemplateSource struct {
 	// {"msg91": {"template_id": "…", "var1": "{{.name}}"}}.
 	ProviderParams map[string]map[string]string
 	RequiredVars   []string
-	OptionalVars   []string // A20: may be absent from the request data
+	OptionalVars   []string // may be absent from the request data
 }
 
 // TemplateMeta is the accept-time view of a template's active version.

@@ -39,7 +39,7 @@ func TestTokenRoundTripPerPurpose(t *testing.T) {
 	}
 }
 
-// A16: a token for one purpose is useless for another.
+// A token for one purpose is useless for another.
 func TestTokenPurposeSeparation(t *testing.T) {
 	t.Parallel()
 	s := signer(t, 1, 1)

@@ -183,7 +183,7 @@ func TestPlan_FutureSendAtAndRollback(t *testing.T) {
 	var chunks int
 	_ = db.QueryRow(t.Context(), `SELECT count(*) FROM broadcast_chunks WHERE notification_id = $1`, id).Scan(&chunks)
 	if s := notificationStatus(t, db, id); s != "ACCEPTED" || chunks != 0 {
-		t.Errorf("after a failed plan: %s with %d chunks; want ACCEPTED with none (A19)", s, chunks)
+		t.Errorf("after a failed plan: %s with %d chunks; want ACCEPTED with none", s, chunks)
 	}
 }
 
@@ -204,7 +204,7 @@ func TestCommitChunk_IsIdempotent(t *testing.T) {
 	var enqueued int
 	_ = db.QueryRow(t.Context(), `SELECT count(*) FROM deliveries WHERE notification_id = $1 AND enqueued_at IS NOT NULL`, id).Scan(&enqueued)
 	if enqueued != 4 {
-		t.Errorf("%d rows with enqueued_at, want 4: R1 must not see fan-out rows (A4)", enqueued)
+		t.Errorf("%d rows with enqueued_at, want 4: R1 must not see fan-out rows", enqueued)
 	}
 
 	again := must(st.CommitChunk(t.Context(), id, 0, deliveriesFor(n, nil)))(t)
@@ -225,7 +225,7 @@ func TestCommitChunk_IsIdempotent(t *testing.T) {
 		t.Errorf("progress = %+v", p)
 	}
 	if _, err := st.Progress(t.Context(), id, &uuid.Nil); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("another client's progress: %v, want ErrNotFound (A13)", err)
+		t.Errorf("another client's progress: %v, want ErrNotFound", err)
 	}
 
 	exec(t, db, `UPDATE deliveries SET status = 'SENT' WHERE notification_id = $1`, id)
@@ -278,7 +278,7 @@ func TestCancel_SkipsChunksAndCancelsRows(t *testing.T) {
 	}
 }
 
-// A7: a chunk commit in flight holds the notification FOR SHARE, so the cancel
+// A chunk commit in flight holds the notification FOR SHARE, so the cancel
 // waits for it, and the rows it inserted are there for CancelPendingBatch.
 func TestCancel_WaitsForAChunkInFlight(t *testing.T) {
 	t.Parallel()

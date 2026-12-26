@@ -1,4 +1,4 @@
--- PLAN.md §6 with amendments A2, A4, A10, A19, A20 and A22 (IMPLEMENTATION_PLAN.md).
+-- The core schema.
 
 -- +goose Up
 
@@ -86,7 +86,7 @@ CREATE TABLE template_versions (                          -- immutable once inse
   link            TEXT,                                   -- push click-through / CTA (templated)
   provider_params JSONB NOT NULL DEFAULT '{}',
   required_vars   TEXT[] NOT NULL DEFAULT '{}',
-  optional_vars   TEXT[] NOT NULL DEFAULT '{}',           -- A20
+  optional_vars   TEXT[] NOT NULL DEFAULT '{}',           -- may be absent from the request data
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (template_key, version, channel, locale)
 );
@@ -105,10 +105,10 @@ CREATE TABLE notifications (
   data             JSONB NOT NULL DEFAULT '{}',
   audience         JSONB,                                 -- broadcast only
   status           TEXT NOT NULL CHECK (status IN ('ACCEPTED','FANNING_OUT','DISPATCHED','COMPLETED',
-                                                   'CANCELLING','CANCELLED')),  -- A10, A19: no PLANNING
+                                                   'CANCELLING','CANCELLED')),  -- no PLANNING: planning is one transaction
   send_at          TIMESTAMPTZ,
   expires_at       TIMESTAMPTZ,                           -- e.g. OTP: now()+5m; the worker → EXPIRED after it
-  -- The stored 202 body, replayed byte for byte (A8). BYTEA, not JSONB: JSONB
+  -- The stored 202 body, replayed byte for byte. BYTEA, not JSONB: JSONB
   -- reorders keys and rewrites whitespace, so the replay would differ from the
   -- original. The body is opaque here; it is never queried into.
   response         BYTEA,
@@ -120,18 +120,18 @@ CREATE TABLE deliveries (
   id               UUID PRIMARY KEY,
   notification_id  UUID NOT NULL REFERENCES notifications(id),
   -- Deliberately no foreign key to users: delivery history survives user
-  -- deletion (A12 scrubs the address instead), and a 1M-row fan-out insert
+  -- deletion (which scrubs the address instead), and a 1M-row fan-out insert
   -- skips 1M foreign-key lookups. Don't "fix" this.
   user_id          TEXT NOT NULL,
   channel          TEXT NOT NULL CHECK (channel IN ('push','email','sms','whatsapp')),
-  priority         TEXT NOT NULL CHECK (priority IN ('high','bulk')),               -- A10
+  priority         TEXT NOT NULL CHECK (priority IN ('high','bulk')),   
   status           TEXT NOT NULL CHECK (status IN ('SCHEDULED','PENDING','SENDING','RETRY','SENT',
                      'DELIVERED','OPENED','CLICKED','FAILED','SKIPPED','EXPIRED','CANCELLED')),
   skip_reason      TEXT,
   address          TEXT,                                  -- email / E.164 snapshot at plan time; NULL for push
   attempts         INT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
   max_attempts     INT NOT NULL CHECK (max_attempts > 0),
-  next_attempt_at  TIMESTAMPTZ NOT NULL,                  -- A2: not-before for SCHEDULED/PENDING/RETRY
+  next_attempt_at  TIMESTAMPTZ NOT NULL,                  -- not-before for SCHEDULED/PENDING/RETRY
   locked_until     TIMESTAMPTZ,
   enqueued_at      TIMESTAMPTZ,
   provider         TEXT,                                  -- which provider actually sent it (failover is visible)
@@ -146,9 +146,9 @@ CREATE TABLE deliveries (
   UNIQUE (notification_id, user_id, channel)
 );
 -- Partial: only rows the sweeper cares about, so it is small again once a broadcast settles.
-CREATE INDEX deliveries_active ON deliveries (status, next_attempt_at, id)            -- A10
+CREATE INDEX deliveries_active ON deliveries (status, next_attempt_at, id)
   WHERE status IN ('SCHEDULED','PENDING','SENDING','RETRY');
-CREATE INDEX deliveries_never_enqueued ON deliveries (next_attempt_at)                -- A3 rule R1
+CREATE INDEX deliveries_never_enqueued ON deliveries (next_attempt_at)                -- sweeper rule R1
   WHERE enqueued_at IS NULL AND status IN ('PENDING','RETRY');
 CREATE INDEX deliveries_provider_msg ON deliveries (provider, provider_msg_id)        -- DLR lookup
   WHERE provider_msg_id IS NOT NULL;
@@ -161,12 +161,12 @@ CREATE TABLE delivery_events (                            -- append-only audit t
   delivery_id UUID NOT NULL,
   type        TEXT NOT NULL,                              -- domain.EventType
   provider    TEXT,
-  meta        JSONB NOT NULL DEFAULT '{}',                -- never an address (A12)
+  meta        JSONB NOT NULL DEFAULT '{}',                -- never an address
   at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX delivery_events_by_delivery ON delivery_events (delivery_id, at);
 
-CREATE TABLE broadcast_chunks (                           -- A4
+CREATE TABLE broadcast_chunks (
   notification_id UUID NOT NULL REFERENCES notifications(id),
   chunk_no        INT NOT NULL,
   start_seq       BIGINT NOT NULL,                        -- inclusive users.seq range
@@ -183,7 +183,7 @@ CREATE TABLE broadcast_chunks (                           -- A4
 CREATE INDEX broadcast_chunks_open ON broadcast_chunks (status, created_at)
   WHERE status <> 'ENQUEUED';
 
-CREATE TABLE pending_receipts (                           -- receipts waiting for the worker's outcome (A22)
+CREATE TABLE pending_receipts (                           -- receipts waiting for the worker's outcome
   id              BIGSERIAL PRIMARY KEY,
   provider        TEXT NOT NULL,
   delivery_id     UUID,                                   -- parked by delivery ID (row still owned by a worker)

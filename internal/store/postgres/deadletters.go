@@ -12,7 +12,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/domain"
 )
 
-// Postgres is the dead-letter store (PLAN §10 "Redrive"): a FAILED row is
+// Postgres is the dead-letter store: a FAILED row is
 // the dead letter, with its last error, provider and attempt count.
 
 // MaxDeadLettersPage bounds one page of GET /admin/deliveries.
@@ -78,7 +78,7 @@ func (s *Store) DeadLetters(ctx context.Context, channel domain.Channel, since *
 	return out, nil
 }
 
-// attempts is not reset: it is the fencing token (A1), and setting it back
+// attempts is not reset: it is the fencing token, and setting it back
 // would let a long-stalled worker's old outcome match a new attempt. Instead
 // max_attempts grows by its old value, so the redrive gets a full set of
 // attempts. The event rides in the same statement.

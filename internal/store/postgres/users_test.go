@@ -54,7 +54,7 @@ func TestGetUser_NotFound(t *testing.T) {
 	}
 }
 
-// A12: deleting a user scrubs the address snapshots but keeps the delivery rows.
+// Deleting a user scrubs the address snapshots but keeps the delivery rows.
 func TestDeleteUser_ScrubsDeliveryAddressesAndKeepsHistory(t *testing.T) {
 	t.Parallel()
 	st, db := newStore(t)

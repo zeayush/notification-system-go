@@ -27,14 +27,14 @@ const (
 )
 
 // writer batches a pool's outcomes into few transactions, then makes retries
-// visible and acks the stream entries (A6).
+// visible and acks the stream entries.
 //
 // A flush is, in this order:
 //
 //  1. Delay the RETRY outcomes (ZADD). First, because a delayed entry for a
 //     row whose outcome then fails to commit is harmless: the claim refuses
 //     it while the lease holds, and after that it's a legitimate retry.
-//  2. ApplyOutcomes: one transaction, fenced by attempt (A1).
+//  2. ApplyOutcomes: one transaction, fenced by attempt.
 //  3. AckDel the batch's stream entries, only now that the outcome is durable.
 //  4. Release the batch's semaphore permits to the reader.
 //
@@ -217,7 +217,7 @@ func (w *writer) flush(ctx context.Context, p *pending) error {
 }
 
 // prepare makes an outcome safe to store: last_error comes from provider
-// messages, which can echo addresses (A12), and can be arbitrarily long.
+// messages, which can echo addresses, and can be arbitrarily long.
 func prepare(o domain.Outcome) domain.Outcome {
 	o.LastError = truncateUTF8(logging.Scrub(o.LastError), maxLastError)
 	return o

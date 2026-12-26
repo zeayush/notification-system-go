@@ -7,7 +7,7 @@ import (
 )
 
 // Chunk is one slice of a broadcast's audience: the matching users whose
-// users.seq lies in [StartSeq, EndSeq], at most the planner's chunk size (A4).
+// users.seq lies in [StartSeq, EndSeq], at most the planner's chunk size.
 type Chunk struct {
 	No       int
 	StartSeq int64
@@ -28,7 +28,7 @@ type ChunkRecipient struct {
 	State  RecipientState
 }
 
-// ChunkCommit is the result of committing a chunk's deliveries (A4, A7).
+// ChunkCommit is the result of committing a chunk's deliveries.
 type ChunkCommit struct {
 	// Pending are the chunk's PENDING deliveries, to write to their streams.
 	// Empty when Skipped.

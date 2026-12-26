@@ -1,6 +1,6 @@
 // Package smsenc counts SMS segments the way carriers bill them (GSM 03.38).
 //
-// It is a pure leaf package (A14), so the template preview can warn about
+// It is a pure leaf package, so the template preview can warn about
 // segment counts without importing an SMS provider.
 package smsenc
 

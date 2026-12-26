@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compares what Postgres says a notification sent with what the provider
-# (the sink) actually received (PLAN §19).
+# (the sink) actually received.
 #
 #   scripts/crosscheck.sh <notification or broadcast id>
 #
@@ -9,7 +9,7 @@
 #                once the broadcast is COMPLETED.
 #   duplicates   extra copies the sink received (count - 1 per ledger key).
 #                Expected small and non-zero after chaos: at least once, not
-#                exactly once. stale_outcomes (A1) is printed next to it to
+#                exactly once. stale_outcomes is printed next to it to
 #                explain where they came from.
 #   unknown      ledger IDs that aren't deliveries at all. Must be 0.
 #

@@ -253,7 +253,7 @@ func TestPublish(t *testing.T) {
 	}
 }
 
-// PLAN Day 2 done-when: preview renders booking_confirmed on every channel.
+// Preview renders booking_confirmed on every channel.
 func TestPreview(t *testing.T) {
 	t.Parallel()
 	a, _ := newAdmin(t)

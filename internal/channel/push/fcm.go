@@ -52,8 +52,8 @@ type Config struct {
 	Concurrency int
 }
 
-// FCM sends one push delivery to every active device of its user (PLAN
-// §11.1), one FCM v1 call per device.
+// FCM sends one push delivery to every active device of its user,
+// one FCM v1 call per device.
 //
 // A delivery is SENT if at least one device accepted it. Devices that failed
 // alongside an accepted one aren't retried: the user got the notification

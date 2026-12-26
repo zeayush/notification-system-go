@@ -85,7 +85,7 @@ func clientFrom(ctx context.Context) (domain.Client, error) {
 	return c, nil
 }
 
-// tenancy is the client filter for reads (A13): the client's own ID, or nil
+// tenancy is the client filter for reads: the client's own ID, or nil
 // for an admin, who sees every client's data.
 func tenancy(c domain.Client) *uuid.UUID {
 	if c.HasScope(domain.ScopeAdmin) {

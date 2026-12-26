@@ -88,10 +88,10 @@ e2e: ## End-to-end tests: the bench stack, driven through pkg/client (test/e2e)
 	go test -tags e2e -count=1 -v ./test/e2e/...
 
 .PHONY: smoke
-smoke: ## Done-when checks so far: compose + migrate + API + sink + worker + curl
+smoke: ## Smoke checks: compose + migrate + API + sink + worker + curl
 	bash scripts/smoke.sh
 
-# --- the whole system in compose (Day 10) -------------------------------------
+# --- the whole system in compose -------------------------------------
 
 define wait_ready
 	@for _ in $$(seq 120); do curl -fsS http://127.0.0.1:8080/readyz >/dev/null 2>&1 && exit 0; sleep 1; done; \
@@ -134,7 +134,7 @@ crosscheck: ## Postgres vs the sink's ledger: make crosscheck BID=<id>
 	@test -n "$(BID)" || { echo "usage: make crosscheck BID=<notification id>"; exit 2; }
 	bash scripts/crosscheck.sh $(BID)
 
-# --- demos (Day 11): each narrates, waits, and exits 0 only if it passed -------
+# --- demos: each narrates, waits, and exits 0 only if it passed -------
 
 .PHONY: demo
 demo: ## Phone + SMS + email from one send (real providers, see the runbook)

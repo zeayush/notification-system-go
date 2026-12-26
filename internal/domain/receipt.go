@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Advance is what a receipt did to its delivery's status (PLAN §14, A22).
+// Advance is what a receipt did to its delivery's status.
 type Advance int
 
 // Advances.
@@ -19,7 +19,7 @@ const (
 	NotAhead
 	// NotYetSent: a worker still owns the row (PENDING, SENDING, RETRY,
 	// SCHEDULED). The event is stored, and the receipt parked for the
-	// reconciler, because the worker's outcome would overwrite it (A22).
+	// reconciler, because the worker's outcome would overwrite it.
 	NotYetSent
 	// NotFound: no such delivery.
 	NotFound
@@ -40,7 +40,7 @@ func (a Advance) String() string {
 	return "unknown"
 }
 
-// PendingReceipt is a receipt parked until the worker's outcome lands (A22):
+// PendingReceipt is a receipt parked until the worker's outcome lands:
 // by delivery ID (opens, clicks, push receipts) or by provider message ID
 // (SMS delivery reports that arrive before the ID was stored).
 type PendingReceipt struct {

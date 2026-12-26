@@ -67,7 +67,7 @@ type RecipientState struct {
 // request that used the same idempotency key.
 type IdempotencyRecord struct {
 	RequestHash [32]byte
-	// Response is the stored 202 body, exactly as it was first returned (A8).
+	// Response is the stored 202 body, exactly as it was first returned.
 	Response []byte
 }
 

@@ -19,7 +19,7 @@ import (
 	"github.com/zeayush/notification-system-go/internal/tracking"
 )
 
-// Server timeouts (A17). Without ReadHeaderTimeout a client that sends headers
+// Server timeouts. Without ReadHeaderTimeout a client that sends headers
 // byte by byte holds a connection for ever (Slowloris).
 const (
 	readHeaderTimeout = 5 * time.Second
@@ -181,8 +181,8 @@ func (s *Server) routes(d Deps) http.Handler {
 	mux.Handle("POST /v1/templates/{key}/publish", admin(h.publishTemplate))
 	mux.Handle("POST /v1/templates/{key}/preview", admin(h.previewTemplate))
 
-	// Broadcasts (PLAN §9): creating and cancelling one is an operator's act;
-	// progress is readable with a send key, scoped to its own client (A13).
+	// Broadcasts: creating and cancelling one is an operator's act;
+	// progress is readable with a send key, scoped to its own client.
 	if d.Broadcasts != nil {
 		b := &broadcasts{svc: d.Broadcasts, errs: e}
 		mux.Handle("POST /v1/broadcasts", admin(b.create))
@@ -190,7 +190,7 @@ func (s *Server) routes(d Deps) http.Handler {
 		mux.Handle("POST /v1/broadcasts/{id}/cancel", admin(b.cancel))
 	}
 
-	// Tracking (PLAN §14): unauthenticated, the signed token is the credential.
+	// Tracking: unauthenticated, the signed token is the credential.
 	if d.Receipts != nil {
 		t := &tracker{signer: d.Signer, receipts: d.Receipts, log: d.Log, m: m, errs: e}
 		tracked := func(fn http.HandlerFunc) http.Handler {
@@ -207,7 +207,7 @@ func (s *Server) routes(d Deps) http.Handler {
 		d.Demo.register(mux, public)
 	}
 
-	// SMS delivery reports (PLAN §14): authenticated by a path secret
+	// SMS delivery reports: authenticated by a path secret
 	// (MSG91) or a request signature (Twilio), not an API key.
 	if wh := d.Webhooks; wh.Receipts != nil {
 		w := &webhooks{cfg: wh, errs: e, log: d.Log}
@@ -256,7 +256,7 @@ func (s *Server) Run(ctx context.Context, drain time.Duration) error {
 
 // Serve serves on ln until ctx is done. Then it reports not-ready on /readyz for
 // drain, so the load balancer stops routing here while the listener still
-// accepts, and finally shuts down, waiting up to 20 s for in-flight requests (A17).
+// accepts, and finally shuts down, waiting up to 20 s for in-flight requests.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, drain time.Duration) error {
 	s.ready.Store(true)
 	errc := make(chan error, 1)
